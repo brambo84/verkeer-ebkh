@@ -104,6 +104,8 @@
     <input type="number" id="s_lierFt" inputmode="numeric" min="500" max="5000" step="100"></label>
   <label class="rij"><span>Landingslijst<small>Voorspelde aankomst op het einde van de finale</small></span>
     <input type="checkbox" id="s_lijst"></label>
+  <label class="rij"><span>Zwever begint landing onder (m)<small>Hoogte boven het veld op de downwind (hout ca. 250, kunststof ca. 200). Hoger: niet in de lijst</small></span>
+    <input type="number" id="s_zwInstap" inputmode="numeric" min="100" max="450" step="10"></label>
 
   <h3>Luchtruim</h3>
   <label class="rij"><span>Straal (km)<small>Verkeer tot zo ver van het veld</small></span>
@@ -148,7 +150,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 'use strict';
-const VERSIE = '0.3.2';
+const VERSIE = '0.4.0';
 
 /* ---------- vaste gegevens (uit keiheuvel-area v6) ---------- */
 const F = [51.180833, 5.220833];                 // EBKH ARP (AIP)
@@ -183,7 +185,7 @@ const CIRC = {"M07":[[0.327,0.154],[1.494,0.719],[1.522,0.738],[1.546,0.757],[1.
 const TMA_M = 725;                               // TMA 2500 ft AMSL = 725 m boven het veld
 const DEF = { baan: '07', area: true, max: null, maxDatum: '', tma: 725, straal: 25, geluid: true, vooruit: 90,
               adsbAlarm: false, demo: false, qnhAuto: true, qnh: 1013, worker: 'https://ebkh-verkeer.bramvanuytven.workers.dev',
-              lier: true, lierFt: 2000, lijst: true };
+              lier: true, lierFt: 2000, lijst: true, zwInstap: 270 };
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ebkh-instel') || '{}')); } catch (e) {}
 if (!S.workerGezet) { if (!S.worker) S.worker = DEF.worker; S.workerGezet = true; }   // eenmalig: standaard-Worker
@@ -456,55 +458,104 @@ function demoLijst() {
 }
 
 /* ---------- landingslijst: voorspelde aankomst op het einde van de finale ---------- */
-const AANKOMST = new Map();   // id -> { A: tijdstip aankomst (ms), fase, geland, gezien }
+const AANKOMST = new Map();   // id -> { A: tijdstip aankomst (ms), fase, geland, gezien, inCircuit, s, klimSinds, kwijtSinds }
 const hoekVerschil = (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return Math.min(d, 360 - d); };
-function schatAankomst(a) {
-  const [x, y] = naLokaal(a.lat, a.lon), h = a.hVeld, soort = a.zwever ? 'Z' : 'M';
-  const u = [Math.sin(RHD), Math.cos(RHD)];
-  if (a.gs < 8 && h < 60) {                                // op de grond: vlak bij de baan = geland
-    const langs = x * u[0] + y * u[1], dwars = Math.abs(-x * u[1] + y * u[0]);
-    return Math.abs(langs) < BAAN_KM / 2 + 0.3 && dwars < 0.25 ? { geland: true } : null;
-  }
-  if (a.vs > 1.5) return null;                             // klimt: lieren, slepen, thermiek of vertrek
-  const Z = soort === 'Z', hmax = Z ? 450 : 600, tol = Z ? 0.35 : 0.6;
-  if (h > hmax) return null;
-  const v = Math.max(Z ? 22 : 30, Math.min(Z ? 40 : 60, a.gs));
-  const P = CIRC[soort + S.baan], cum = padLengtes(P), Lp = cum[cum.length - 1];
-  // in het circuit? dichtste stuk van het pad met een koers die past
+// dichtste punt op het circuitpad (vanaf afstand sMin langs het pad) met een koers die past
+function projecteer(P, cum, x, y, koers, tol, sMin, maxHoek) {
   let best = null;
   for (let i = 1; i < P.length; i++) {
+    if (cum[i] < sMin) continue;
     const p1 = P[i - 1], p2 = P[i], dx = p2[0] - p1[0], dy = p2[1] - p1[1], l2 = dx * dx + dy * dy;
     if (l2 < 1e-9) continue;
     const f = Math.max(0, Math.min(1, ((x - p1[0]) * dx + (y - p1[1]) * dy) / l2));
+    const s = cum[i - 1] + f * Math.sqrt(l2);
+    if (s < sMin) continue;
     const d = Math.hypot(x - p1[0] - f * dx, y - p1[1] - f * dy);
     const kb = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
-    if (d < tol && hoekVerschil(kb, a.koers) < 60 && (!best || d < best.d)) best = { d, s: cum[i - 1] + f * Math.sqrt(l2), kb };
+    if (d < tol && hoekVerschil(kb, koers) < maxHoek && (!best || d < best.d)) best = { d, s, kb };
   }
-  if (best) {
-    const rest = Lp - best.s, landKoers = S.baan === '07' ? 67 : 247, dl = hoekVerschil(best.kb, landKoers);
-    const fase = dl < 35 ? (rest < Lp / 2 ? 'finale' : 'opwind') : dl > 145 ? 'downwind' : (rest < Lp / 2 ? 'base' : 'crosswind');
-    return { eta: rest * 1000 / v, fase };
-  }
-  // aanvliegen: naar het begin van de downwind (zwever: begin van het pad; motor: waar het pad het verst van de baan ligt)
-  let j = 0;
-  if (!Z) {
-    const dw = P.map(p => Math.abs(-p[0] * u[1] + p[1] * u[0])), mx = Math.max(...dw);
-    j = dw.findIndex(d => d >= 0.95 * mx);
-  }
-  const T = P[j], dT = Math.hypot(T[0] - x, T[1] - y), kT = (Math.atan2(T[0] - x, T[1] - y) * 180 / Math.PI + 360) % 360;
-  if (dT > (Z ? 6 : 12) || hoekVerschil(kT, a.koers) > 50) return null;
-  return { eta: (dT + Lp - cum[j]) * 1000 / v, fase: 'aanvliegen' };
+  return best;
 }
+// afstand langs het pad waar het rechte downwindstuk eindigt (daarna begint de bocht naar base)
+function downwindEinde(P, cum) {
+  const u = [Math.sin(RHD), Math.cos(RHD)], dwK = S.baan === '07' ? 247 : 67;
+  const dw = P.map(q => Math.abs(-q[0] * u[1] + q[1] * u[0])), mx = Math.max(...dw);
+  let e = 0;
+  for (let i = 1; i < P.length; i++) {
+    const kb = (Math.atan2(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) * 180 / Math.PI + 360) % 360;
+    if (hoekVerschil(kb, dwK) < 20 && dw[i] > 0.8 * mx) e = cum[i];
+  }
+  return e;
+}
+function faseVan(kb, rest, Lp) {
+  const dl = hoekVerschil(kb, S.baan === '07' ? 67 : 247);
+  return dl < 35 ? (rest < Lp / 2 ? 'finale' : 'opwind') : dl > 145 ? 'downwind' : (rest < Lp / 2 ? 'base' : 'crosswind');
+}
+// Een toestel komt pas in de lijst als het echt aan zijn landing begint:
+//  - zwever: op de downwind, onder de instaphoogte (standaard 270 m), niet klimmend;
+//  - motor: op crosswind, downwind of base onder 450 m, of laag op weg naar de downwind;
+//  - beide: recht op de finale (koers langs de baan, dicht bij de as, laag).
+// Daarna volgt het toestel het pad alleen nog vooruit, zodat het niet naar het einde van de finale kan springen.
 function werkAankomsten(lijst) {
-  const nu = Date.now();
+  const nu = Date.now(), u = [Math.sin(RHD), Math.cos(RHD)];
+  const landKoers = S.baan === '07' ? 67 : 247;
   for (const a of lijst) {
     if (nu - a.t > 60e3) continue;
-    const s = schatAankomst(a), z = AANKOMST.get(a.id);
-    if (!s) { if (z && !z.geland) AANKOMST.delete(a.id); continue; }
-    if (s.geland) { if (z && !z.geland) { z.geland = true; z.A = nu; z.gezien = nu; } continue; }   // alleen als het eerst in de lijst stond
-    const A = nu + s.eta * 1000;
-    if (z && !z.geland && Math.abs(A - z.A) < 120e3) { z.A += 0.4 * (A - z.A); z.fase = s.fase; z.gezien = nu; }   // afvlakken
-    else AANKOMST.set(a.id, { A, fase: s.fase, geland: false, gezien: nu });
+    let st = AANKOMST.get(a.id);
+    const [x, y] = naLokaal(a.lat, a.lon), h = a.hVeld, Z = !!a.zwever, soort = Z ? 'Z' : 'M';
+    const langs = x * u[0] + y * u[1], dwars = Math.abs(-x * u[1] + y * u[0]);
+    // op de grond
+    if (a.gs < 8 && h < 60) {
+      if (st && !st.geland && Math.abs(langs) < BAAN_KM / 2 + 0.3 && dwars < 0.25) Object.assign(st, { geland: true, A: nu, gezien: nu, inCircuit: false });
+      else if (st && !st.geland) AANKOMST.delete(a.id);
+      continue;
+    }
+    const P = CIRC[soort + S.baan], cum = padLengtes(P), Lp = cum[cum.length - 1];
+    const v = Math.max(Z ? 22 : 30, Math.min(Z ? 40 : 60, a.gs)), tol = Z ? 0.3 : 0.6;
+    let eta = null, fase = null;
+    if (st && st.inCircuit && st.rechtIn) {
+      // recht op de finale: afstand tot de drempel
+      const voor = (S.baan === '07' ? -langs : langs) - BAAN_KM / 2;
+      if (hoekVerschil(a.koers, landKoers) > 40 || a.vs > 1.5 || voor < -0.4) { AANKOMST.delete(a.id); continue; }
+      eta = Math.max(0, voor) * 1000 / v; fase = 'finale';
+    } else if (st && st.inCircuit) {
+      // blijft in het circuit tot het weer klimt, te hoog gaat of het pad verlaat
+      st.klimSinds = a.vs > 1.5 ? (st.klimSinds || nu) : null;
+      const p = projecteer(P, cum, x, y, a.koers, tol * 1.5, st.s - 0.15, 75);
+      st.kwijtSinds = p ? null : (st.kwijtSinds || nu);
+      const weg = (st.klimSinds && nu - st.klimSinds > 15e3) || h > (Z ? 400 : 600) || (st.kwijtSinds && nu - st.kwijtSinds > 20e3);
+      if (weg) { AANKOMST.delete(a.id); continue; }
+      if (p) { st.s = Math.max(st.s, p.s); fase = faseVan(p.kb, Lp - st.s, Lp); }
+      else { st.s = Math.min(Lp, st.s + v * 8 / 1000); fase = st.fase; }   // even kwijt: verder rekenen
+      eta = (Lp - st.s) * 1000 / v;
+    } else {
+      if (a.vs > 0.5) { if (st && !st.geland) AANKOMST.delete(a.id); continue; }
+      const p = projecteer(P, cum, x, y, a.koers, tol, 0, 45);
+      const f = p ? faseVan(p.kb, Lp - p.s, Lp) : null;
+      const rechtIn = hoekVerschil(a.koers, landKoers) < 20 && dwars < (Z ? 0.12 : 0.2) &&
+        h < (Z ? 100 : 250) && (S.baan === '07' ? -langs : langs) > BAAN_KM / 2 - 0.1 && (S.baan === '07' ? -langs : langs) < (Z ? 1.5 : 4);
+      let instap = false;
+      // downwind: alleen op het rechte stuk, op behoorlijke afstand van de baanas (zwever minstens 300 m)
+      if (p && f === 'downwind' && h <= (Z ? S.zwInstap : 450) && p.s <= downwindEinde(P, cum) && dwars >= (Z ? 0.3 : 0.6) && p.d <= (Z ? 0.2 : 0.6)) instap = true;
+      if (p && !Z && (f === 'crosswind' || f === 'base') && h <= 450) instap = true;
+      if (instap || rechtIn) {
+        const s = instap ? p.s : Lp - Math.max(0, (S.baan === '07' ? -langs : langs) - BAAN_KM / 2);
+        st = { A: nu + (Lp - s) * 1e6 / v, fase: instap ? f : 'finale', geland: false, gezien: nu, inCircuit: true, s, rechtIn: !instap };
+        AANKOMST.set(a.id, st);
+        continue;
+      }
+      if (!Z) {   // motor laag op weg naar het begin van de downwind
+        const dw = P.map(q => Math.abs(-q[0] * u[1] + q[1] * u[0])), mx = Math.max(...dw), j = dw.findIndex(d => d >= 0.95 * mx);
+        const T = P[j], dT = Math.hypot(T[0] - x, T[1] - y), kT = (Math.atan2(T[0] - x, T[1] - y) * 180 / Math.PI + 360) % 360;
+        if (h <= 600 && dT <= 12 && hoekVerschil(kT, a.koers) <= 50) { eta = (dT + Lp - cum[j]) * 1000 / v; fase = 'aanvliegen'; }
+      }
+      if (eta === null) { if (st && !st.geland) AANKOMST.delete(a.id); continue; }
+    }
+    const A = nu + eta * 1000;
+    if (st && !st.geland && st.A && Math.abs(A - st.A) < 120e3) { st.A += 0.4 * (A - st.A); }   // afvlakken
+    else if (st && !st.geland) st.A = A;
+    else { st = { A, geland: false, inCircuit: false }; AANKOMST.set(a.id, st); }
+    st.fase = fase; st.gezien = nu;
   }
   for (const [id, z] of AANKOMST) if ((z.geland && nu - z.A > 60e3) || (!z.geland && nu - z.gezien > 30e3)) AANKOMST.delete(id);
 }
@@ -518,7 +569,7 @@ function tekenLijst() {
   rijen.sort((p, q) => (q.z.geland - p.z.geland) || (p.z.A - q.z.A));
   let vorige = null, vorigeA = null, html = rijen.length ? `<div class="kop">Landingen baan ${S.baan}</div>` +
     `<div class="lrij leg"><span class="klok">landing</span><span class="sw leeg"></span><span class="nm">toestel<small>positie · hoogte</small></span>` +
-    `<span class="tussen">na vorige</span><span class="uur">voorl.</span></div>` : '';
+    `<span class="tussen">na vorige</span><span class="uur">pos</span></div>` : '';
   for (const { a, z } of rijen) {
     const r = Math.round((z.A - nu) / 1000);
     const klok = z.geland ? 'geland' : r <= 0 ? 'nu' : Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0');
@@ -751,7 +802,7 @@ function vulPaneel() {
   $('s_straal').value = S.straal; $('s_geluid').checked = S.geluid; $('s_vooruit').value = S.vooruit;
   $('s_adsbAlarm').checked = S.adsbAlarm; $('s_demo').checked = S.demo;
   $('s_qnhAuto').checked = S.qnhAuto; $('s_qnh').value = S.qnh; $('s_worker').value = S.worker;
-  $('s_lier').checked = S.lier; $('s_lierFt').value = S.lierFt; $('s_lijst').checked = S.lijst;
+  $('s_lier').checked = S.lier; $('s_lierFt').value = S.lierFt; $('s_lijst').checked = S.lijst; $('s_zwInstap').value = S.zwInstap;
   $('rijMax').classList.toggle('vandaag-leeg', S.area && !maxVandaag());
   $('maxUitleg').textContent = maxVandaag() ? 'Boven het veld, ingevuld voor vandaag' : 'Nog niet ingevuld vandaag: tot dan geldt de TMA-hoogte';
   $('qnhUitleg').textContent = BRON.metar.qnh ? `Nu ${BRON.metar.qnh} hPa uit ${BRON.metar.stn}` : (workerUrl() ? 'Nog geen METAR ontvangen' : 'Vraagt een Worker-adres (zie onder)');
@@ -768,7 +819,7 @@ function leesPaneel() {
   S.vooruit = num('s_vooruit', 30, 180, DEF.vooruit); S.adsbAlarm = $('s_adsbAlarm').checked;
   S.demo = $('s_demo').checked; S.qnhAuto = $('s_qnhAuto').checked; S.qnh = num('s_qnh', 950, 1060, DEF.qnh);
   S.worker = $('s_worker').value.trim();
-  S.lier = $('s_lier').checked; S.lierFt = num('s_lierFt', 500, 5000, DEF.lierFt); S.lijst = $('s_lijst').checked;
+  S.lier = $('s_lier').checked; S.lierFt = num('s_lierFt', 500, 5000, DEF.lierFt); S.lijst = $('s_lijst').checked; S.zwInstap = num('s_zwInstap', 100, 450, DEF.zwInstap);
   bewaar();
   tekenCircuit();
   tekenLuchtruim();

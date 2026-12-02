@@ -22,7 +22,11 @@ De circuits komen rechtstreeks uit de vectoren van de VAC (AD 2.PVT-EBKH-VAC.01,
 ## Landingslijst
 
 Links (op een gsm onderaan) staat een chronologische lijst met een aftelklok tot het einde van de finale van de actieve baan.
-Een toestel komt in de lijst als het in zijn circuit vliegt (zwever: zwevercircuit, motor: motorcircuit; binnen 350 of 600 m van het pad, met een koers die past) of als het laag naar het begin van de downwind vliegt (zwever onder 450 m binnen 6 km, motor onder 600 m binnen 12 km). Klimmende toestellen (lieren, slepen, thermiek) tellen niet mee.
+Een toestel komt pas in de lijst als het echt aan zijn landing begint:
+- zwever: op het rechte stuk van de downwind (minstens 300 m naast de baanas), onder de instaphoogte (standaard 270 m boven het veld, instelbaar: hout ca. 250 m, kunststof ca. 200 m) en niet klimmend. Zwevers die in de buurt van de downwind blijven hangen, hoger vliegen of naast de finale naar de downwind vliegen, komen er dus niet in;
+- motor: op crosswind, downwind of base onder 450 m, of laag (onder 600 m) op weg naar het begin van de downwind;
+- beide: recht op de finale (koers langs de baan, dicht bij de as, laag).
+Daarna volgt het toestel het circuit alleen nog vooruit, zodat het niet naar het einde van de finale kan springen. Het valt uit de lijst als het 15 s klimt, te hoog gaat of 20 s het pad kwijt is.
 De tijd is de resterende weglengte langs het circuit gedeeld door de grondsnelheid (zwever 80 tot 145 km/u, motor 110 tot 215 km/u), afgevlakt zodat ze niet springt. Ligt een aankomst minder dan 1 minuut na de vorige, dan kleurt de regel oranje. Rechts staat de tijd na het vorige toestel (bij het eerste niets). Daarnaast staat waar de voorligger zich bevindt volgens de klok, gezien vanuit de vliegrichting van het toestel (12h = recht vooruit, 3h = rechts). Een legende staat boven de kolommen. Na de landing blijft "geland" 1 minuut staan. Tik op een regel om het toestel te tonen.
 
 ## Alarm
