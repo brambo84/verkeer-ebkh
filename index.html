@@ -110,8 +110,6 @@
     <input type="number" id="s_vooruit" inputmode="numeric" min="30" max="180" step="15"></label>
   <label class="rij"><span>Alarm ook voor transponderverkeer<small>Standaard uit: verkeersvliegtuigen en militairen in de CTR mogen er wel zijn</small></span>
     <input type="checkbox" id="s_adsbAlarm"></label>
-  <label class="rij"><span>Geen alarm boven (m)<small>Boven het veld; hoger verkeer wordt grijs getoond</small></span>
-    <input type="number" id="s_plafond" inputmode="numeric" min="500" max="6000" step="100"></label>
   <label class="rij"><span>Demomodus<small>Zeven nagebootste toestellen om alarm en landingslijst te testen</small></span>
     <input type="checkbox" id="s_demo"></label>
 
@@ -127,7 +125,7 @@
 
   <h3>Legende</h3>
   <p class="uitleg">
-    Wit = zwever (FLARM), geel = motor (FLARM), lichtblauw = transponder, grijs = te hoog of oud.
+    Wit = zwever (FLARM), geel = motor (FLARM), lichtblauw = transponder, grijs = oud of jet. Verkeer meer dan 300 m boven de TMA of de max. area (de hoogste) wordt niet getoond.
     Rood = alarm, oranje = gedempt alarm. De stippellijn wijst naar de voorspelde positie.
     Hoogtes in meter boven het veld (123 ft, VAC). FLARM geeft GPS-hoogte, transponder drukhoogte die met de QNH wordt omgerekend.
     De alarmen staan rechts, één per toestel: tik op een alarm (of op het rode toestel) om het te dempen. Een gedempt toestel staat links in het rood; tik erop om het alarm terug te tonen.
@@ -145,7 +143,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 'use strict';
-const VERSIE = '0.3.0';
+const VERSIE = '0.3.1';
 
 /* ---------- vaste gegevens (uit keiheuvel-area v6) ---------- */
 const F = [51.180833, 5.220833];                 // EBKH ARP (AIP)
@@ -179,7 +177,7 @@ const CIRC = {"M07":[[0.327,0.154],[1.494,0.719],[1.522,0.738],[1.546,0.757],[1.
 /* ---------- instellingen (localStorage per toestel) ---------- */
 const TMA_M = 725;                               // TMA 2500 ft AMSL = 725 m boven het veld
 const DEF = { baan: '07', area: true, max: null, maxDatum: '', tma: 725, straal: 25, geluid: true, vooruit: 90,
-              adsbAlarm: false, plafond: 2500, demo: false, qnhAuto: true, qnh: 1013, worker: 'https://ebkh-verkeer.bramvanuytven.workers.dev',
+              adsbAlarm: false, demo: false, qnhAuto: true, qnh: 1013, worker: 'https://ebkh-verkeer.bramvanuytven.workers.dev',
               lier: true, lierFt: 2000, lijst: true };
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ebkh-instel') || '{}')); } catch (e) {}
@@ -190,6 +188,9 @@ const vandaag = () => { const d = new Date(); return d.getFullYear() + '-' + (d.
 const maxVandaag = () => S.maxDatum === vandaag() && S.max > 0;
 // zonder max van vandaag: rekenen met de TMA-hoogte (veilige kant) en waarschuwen
 const maxArea = () => maxVandaag() ? S.max : S.tma;
+// verkeer hoger dan TMA of max. area (de hoogste) plus 300 m marge wordt niet getoond: verkeersvliegtuigen enz.
+const TOON_MARGE_M = 300;
+const toonPlafond = () => Math.max(S.tma, S.area ? maxArea() : 0) + TOON_MARGE_M;
 
 /* ---------- geometrie ---------- */
 function pip(Q, x, y) {
@@ -542,7 +543,7 @@ function telOp(a) {
   const geen = { ruim: false, lier: false };
   if (Date.now() - a.t > 60e3) return geen;
   if (a.gs < 8 && a.hVeld < 60) return geen;          // staat op de grond
-  if (a.hVeld > S.plafond) return geen;
+  if (a.hVeld > toonPlafond()) return geen;
   const ruim = !(a.bron === 'ADS-B' && !S.adsbAlarm) && !(a.bron === 'FLARM' && (a.type === 9 || a.gs > 300 / 3.6));   // jets en snel verkeer: IFR
   const lier = S.lier && !uitgelijnd(a);              // opstijgen en landen langs de baan is geen kruisen
   return { ruim, lier };
@@ -622,7 +623,7 @@ function kleur(a) {
   const z = a.z || {};
   if (z.alarm && !z.gedempt) return '#ef4444';
   if (z.alarm && z.gedempt) return '#f59e0b';
-  if (Date.now() - a.t > 60e3 || a.hVeld > S.plafond || (a.bron === 'FLARM' && (a.type === 9 || a.gs > 300 / 3.6))) return '#a1a1aa';
+  if (Date.now() - a.t > 60e3 || a.hVeld > toonPlafond() || (a.bron === 'FLARM' && (a.type === 9 || a.gs > 300 / 3.6))) return '#a1a1aa';
   if (a.bron === 'ADS-B') return '#22d3ee';
   return a.zwever ? '#ffffff' : '#facc15';
 }
@@ -718,7 +719,8 @@ function verwerk() {
       return Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.0 && Math.abs(o.hAmsl - a.hAmsl) < 150; });
     lijst = ognLijst.filter(o => !dubbel(o)).concat(adsb);
   }
-  lijst = lijst.filter(a => { const [x, y] = naLokaal(a.lat, a.lon); return Math.hypot(x, y) <= radius && Date.now() - a.t < 180e3; });
+  const pl = toonPlafond();
+  lijst = lijst.filter(a => { const [x, y] = naLokaal(a.lat, a.lon); return Math.hypot(x, y) <= radius && Date.now() - a.t < 180e3 && a.hVeld <= pl; });
   beoordeelAlles(lijst);
   werkAankomsten(lijst);
   huidige = lijst;
@@ -734,7 +736,7 @@ const $ = id => document.getElementById(id);
 function vulPaneel() {
   $('s_baan').value = S.baan; $('s_area').checked = S.area; $('s_max').value = maxVandaag() ? S.max : '';
   $('s_straal').value = S.straal; $('s_geluid').checked = S.geluid; $('s_vooruit').value = S.vooruit;
-  $('s_adsbAlarm').checked = S.adsbAlarm; $('s_plafond').value = S.plafond; $('s_demo').checked = S.demo;
+  $('s_adsbAlarm').checked = S.adsbAlarm; $('s_demo').checked = S.demo;
   $('s_qnhAuto').checked = S.qnhAuto; $('s_qnh').value = S.qnh; $('s_worker').value = S.worker;
   $('s_lier').checked = S.lier; $('s_lierFt').value = S.lierFt; $('s_lijst').checked = S.lijst;
   $('rijMax').classList.toggle('vandaag-leeg', S.area && !maxVandaag());
@@ -750,7 +752,7 @@ function leesPaneel() {
   if (isFinite(m) && m > 0) { S.max = Math.round(Math.max(100, Math.min(3000, m))); S.maxDatum = vandaag(); }
   else if ($('s_max').value === '') { S.maxDatum = ''; }
   S.straal = num('s_straal', 5, 40, DEF.straal); S.geluid = $('s_geluid').checked;
-  S.vooruit = num('s_vooruit', 30, 180, DEF.vooruit); S.adsbAlarm = $('s_adsbAlarm').checked; S.plafond = num('s_plafond', 500, 6000, DEF.plafond);
+  S.vooruit = num('s_vooruit', 30, 180, DEF.vooruit); S.adsbAlarm = $('s_adsbAlarm').checked;
   S.demo = $('s_demo').checked; S.qnhAuto = $('s_qnhAuto').checked; S.qnh = num('s_qnh', 950, 1060, DEF.qnh);
   S.worker = $('s_worker').value.trim();
   S.lier = $('s_lier').checked; S.lierFt = num('s_lierFt', 500, 5000, DEF.lierFt); S.lijst = $('s_lijst').checked;
