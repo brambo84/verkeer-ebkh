@@ -50,7 +50,7 @@
   .tst .lbl { position:absolute; left:16px; top:-12px; white-space:nowrap; font:700 13px system-ui,sans-serif; color:#000; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; pointer-events:none; }
   .tst .lbl i { font-style:normal; font-weight:500; }
   .tst svg { position:absolute; left:-15px; top:-15px; overflow:visible; }
-  #lijst { position:absolute; left:8px; top:calc(env(safe-area-inset-top) + 8px); width:340px; max-height:50vh; overflow-y:auto; z-index:1000; display:none;
+  #lijst { position:absolute; left:8px; top:calc(env(safe-area-inset-top) + 8px); width:390px; max-height:50vh; overflow-y:auto; z-index:1000; display:none;
            background:rgba(9,9,11,.92); border:1px solid var(--lijn); border-radius:12px; padding:6px 0; }
   #lijst .kop { font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.05em; padding:2px 12px 6px; }
   .lrij { display:flex; align-items:center; gap:8px; padding:6px 12px; border-left:4px solid transparent; cursor:pointer; }
@@ -60,8 +60,13 @@
   .lrij .nm { flex:1; min-width:0; font-weight:600; line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .lrij .tussen { font:700 17px ui-monospace,Consolas,monospace; color:var(--mut); min-width:52px; text-align:right; }
   .lrij.kort .tussen { color:var(--oranje); }
+  .lrij .uur { font:700 17px ui-monospace,Consolas,monospace; min-width:40px; text-align:right; color:#93c5fd; }
+  .lrij.leg { cursor:default; padding-top:0; padding-bottom:4px; border-bottom:1px solid var(--lijn); margin-bottom:2px; }
+  .lrij.leg > * { font:600 11px system-ui,sans-serif !important; color:var(--mut) !important; text-transform:uppercase; letter-spacing:.03em; }
+  .lrij.leg .nm small { font-size:11px; text-transform:uppercase; }
+  .sw.leeg { background:transparent; }
   .lrij .nm small { display:block; font-weight:400; color:var(--mut); font-size:13px; }
-  .sw { font:700 13px system-ui,sans-serif; border-radius:6px; padding:2px 6px; color:#000; }
+  .sw { font:700 13px system-ui,sans-serif; border-radius:6px; padding:2px 6px; color:#000; min-width:22px; text-align:center; box-sizing:border-box; }
   .sw.Z { background:#fff; } .sw.M { background:#facc15; }
   @media (max-width:600px) { #lijst { left:8px; right:8px; width:auto; top:auto; bottom:calc(env(safe-area-inset-bottom) + 96px); max-height:32vh; } }
   .leaflet-popup-content { font-size:15px; line-height:1.45; }
@@ -143,7 +148,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 'use strict';
-const VERSIE = '0.3.1';
+const VERSIE = '0.3.2';
 
 /* ---------- vaste gegevens (uit keiheuvel-area v6) ---------- */
 const F = [51.180833, 5.220833];                 // EBKH ARP (AIP)
@@ -511,7 +516,9 @@ function tekenLijst() {
   if (!S.lijst) rijen.length = 0;
   if (!rijen.length && !gedempt.length) { el.style.display = 'none'; return; }
   rijen.sort((p, q) => (q.z.geland - p.z.geland) || (p.z.A - q.z.A));
-  let vorige = null, html = rijen.length ? `<div class="kop">Landingen baan ${S.baan}</div>` : '';
+  let vorige = null, vorigeA = null, html = rijen.length ? `<div class="kop">Landingen baan ${S.baan}</div>` +
+    `<div class="lrij leg"><span class="klok">landing</span><span class="sw leeg"></span><span class="nm">toestel<small>positie · hoogte</small></span>` +
+    `<span class="tussen">na vorige</span><span class="uur">voorl.</span></div>` : '';
   for (const { a, z } of rijen) {
     const r = Math.round((z.A - nu) / 1000);
     const klok = z.geland ? 'geland' : r <= 0 ? 'nu' : Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0');
@@ -519,11 +526,17 @@ function tekenLijst() {
     // rechts: tijd na het vorige toestel (eerste toestel: niets)
     const g = !z.geland && vorige ? Math.max(0, Math.round((z.A - vorige.A) / 1000)) : null;
     const tussen = g === null ? '' : '+' + Math.floor(g / 60) + ':' + String(g % 60).padStart(2, '0');
+    let uur = '';
+    if (!z.geland && vorigeA) {
+      const p = naLokaal(a.lat, a.lon), q = naLokaal(vorigeA.lat, vorigeA.lon);
+      const rel = ((Math.atan2(q[0] - p[0], q[1] - p[1]) * 180 / Math.PI - a.koers) % 360 + 360) % 360;
+      uur = (Math.round(rel / 30) % 12 || 12) + 'h';
+    }
     const inAlarm = a.z && a.z.alarm, ged = inAlarm && a.z.gedempt;
     html += `<div class="lrij${kort ? ' kort' : ''}${z.geland ? ' geland' : ''}${ged ? ' ged' : ''}" data-id="${esc(a.id)}"${ged ? ' data-ontdemp="1"' : ''}><b class="klok">${klok}</b>` +
       `<span class="sw ${a.zwever ? 'Z' : 'M'}">${a.zwever ? 'Z' : 'M'}</span><span class="nm${inAlarm ? ' rood' : ''}">${esc(a.naam)}` +
-      `<small>${z.geland ? '' : z.fase + ' · ' + hoogteTekst(a)}</small></span><b class="tussen">${tussen}</b></div>`;
-    if (!z.geland) vorige = z;
+      `<small>${z.geland ? '' : z.fase + ' · ' + hoogteTekst(a)}</small></span><b class="tussen">${tussen}</b><b class="uur">${uur}</b></div>`;
+    if (!z.geland) { vorige = z; vorigeA = a; }
   }
   const inLijst = new Set(rijen.map(r => r.a.id)), rest = gedempt.filter(a => !inLijst.has(a.id));
   if (rest.length) {
