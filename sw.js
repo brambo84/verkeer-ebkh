@@ -1,6 +1,6 @@
 // Verkeer EBKH - service worker: app-bestanden netwerk eerst, cache als terugval.
 // Verkeersgegevens (OGN, Worker, DDB) en kaarttegels gaan nooit via de cache.
-const CACHE = 'verkeer-ebkh-v4';
+const CACHE = 'verkeer-ebkh-v5';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 self.addEventListener('install', e => {

@@ -31,7 +31,7 @@ Per toestel wordt de positie om de 10 s vooruit voorspeld tot de ingestelde tijd
 
 - in de CTR Kleine-Brogel komt, buiten de Keiheuvel area;
 - in de area boven de max. hoogte Brogel van vandaag vliegt (niet ingevuld = de TMA-hoogte);
-- buiten de area boven de TMA-hoogte vliegt.
+- buiten de area boven de TMA vliegt (vast 2500 ft AMSL = 725 m boven het veld).
 
 Staat de area uit, dan is de hele CTR verboden en geldt de TMA ook boven de area.
 
