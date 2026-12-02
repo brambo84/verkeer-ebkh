@@ -18,11 +18,17 @@
   #kaart { position:absolute; inset:0; background:#d4d4d8; }
   .knop { background:var(--pan); color:var(--txt); border:1px solid var(--lijn); border-radius:10px; font:600 18px system-ui,sans-serif; padding:8px 12px; min-width:46px; min-height:46px; cursor:pointer; }
   #knoppen { position:absolute; top:calc(env(safe-area-inset-top) + 8px); right:8px; z-index:1000; display:flex; flex-direction:column; gap:8px; }
-  #alarm { position:absolute; left:8px; right:64px; top:calc(env(safe-area-inset-top) + 8px); z-index:1001; display:none; border-radius:12px; padding:10px 14px; font:700 18px system-ui,sans-serif; cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.5); }
-  #alarm.rood { display:block; background:var(--rood); color:#fff; animation:knip 1s infinite; }
-  #alarm.gedempt { display:block; background:#78350f; color:#fde68a; }
-  #alarm small { display:block; font-weight:500; font-size:14px; opacity:.9; }
+  #alarm { position:absolute; right:64px; top:calc(env(safe-area-inset-top) + 8px); width:320px; max-height:60vh; overflow-y:auto; z-index:1001; display:flex; flex-direction:column; gap:6px; }
+  .arij { background:var(--rood); color:#fff; border-radius:12px; padding:8px 12px; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.45); animation:knip 1s infinite; }
+  .arij b { display:block; font:700 18px system-ui,sans-serif; }
+  .arij span { display:block; font:600 15px system-ui,sans-serif; }
+  .arij small { display:block; font-size:12px; opacity:.85; }
+  .arij.flits { background:#7c2d12; animation:none; outline:3px solid #fde68a; }
+  @media (max-width:600px) { #alarm { left:8px; right:64px; width:auto; max-height:40vh; gap:4px; } .arij { padding:5px 10px; } .arij b { font-size:16px; } .arij span { font-size:14px; } .arij small { display:none; } }
   @keyframes knip { 50% { background:#991b1b; } }
+  .lrij .nm.rood { color:#f87171; }
+  .lrij.ged .nm { text-decoration:underline dotted; }
+  #lijst .kop2 { font-size:13px; color:#f87171; text-transform:uppercase; letter-spacing:.05em; padding:8px 12px 4px; border-top:1px solid var(--lijn); margin-top:4px; }
   #status { position:absolute; left:8px; bottom:calc(env(safe-area-inset-bottom) + 22px); z-index:1000; display:flex; flex-wrap:wrap; gap:6px; max-width:calc(100% - 16px); }
   .chip { background:rgba(24,24,27,.92); border:1px solid var(--lijn); border-radius:999px; padding:4px 10px; font-size:14px; white-space:nowrap; }
   .chip.ok { border-color:#166534; } .chip.let { border-color:var(--oranje); color:#fde68a; } .chip.fout { border-color:var(--rood); color:#fca5a5; }
@@ -44,7 +50,7 @@
   .tst .lbl { position:absolute; left:16px; top:-12px; white-space:nowrap; font:700 13px system-ui,sans-serif; color:#000; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; pointer-events:none; }
   .tst .lbl i { font-style:normal; font-weight:500; }
   .tst svg { position:absolute; left:-15px; top:-15px; overflow:visible; }
-  #lijst { position:absolute; left:8px; top:calc(env(safe-area-inset-top) + 76px); width:340px; max-height:50vh; overflow-y:auto; z-index:1000; display:none;
+  #lijst { position:absolute; left:8px; top:calc(env(safe-area-inset-top) + 8px); width:340px; max-height:50vh; overflow-y:auto; z-index:1000; display:none;
            background:rgba(9,9,11,.92); border:1px solid var(--lijn); border-radius:12px; padding:6px 0; }
   #lijst .kop { font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.05em; padding:2px 12px 6px; }
   .lrij { display:flex; align-items:center; gap:8px; padding:6px 12px; border-left:4px solid transparent; cursor:pointer; }
@@ -66,7 +72,7 @@
 <body>
 <div id="kaart"></div>
 
-<div id="alarm" title="Tik om te dempen"></div>
+<div id="alarm"></div>
 
 <div id="knoppen">
   <button class="knop" id="bInstel" title="Instellingen">&#9881;</button>
@@ -124,7 +130,7 @@
     Wit = zwever (FLARM), geel = motor (FLARM), lichtblauw = transponder, grijs = te hoog of oud.
     Rood = alarm, oranje = gedempt alarm. De stippellijn wijst naar de voorspelde positie.
     Hoogtes in meter boven het veld (123 ft, VAC). FLARM geeft GPS-hoogte, transponder drukhoogte die met de QNH wordt omgerekend.
-    Tik op de alarmbalk om alle alarmen te dempen, of op een rood toestel om dat ene te dempen.
+    De alarmen staan rechts, één per toestel: tik op een alarm (of op het rode toestel) om het te dempen. Een gedempt toestel staat links in het rood; tik erop om het alarm terug te tonen.
     Een gedempt toestel blijft gedempt tot het 3 minuten aaneen veilig is; alleen een echte overtreding meldt het nog één keer kort.
   </p>
   <p class="uitleg">Verkeer: Open Glider Network (no-track en no-ident uit de OGN-database worden gerespecteerd) en adsb.fi/adsb.lol. Alleen ter ondersteuning: geen vervanging van uitkijken of de radio.</p>
@@ -139,7 +145,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 'use strict';
-const VERSIE = '0.2.3';
+const VERSIE = '0.3.0';
 
 /* ---------- vaste gegevens (uit keiheuvel-area v6) ---------- */
 const F = [51.180833, 5.220833];                 // EBKH ARP (AIP)
@@ -500,9 +506,11 @@ function tekenLijst() {
   const el = document.getElementById('lijst'), nu = Date.now();
   const rijen = [];
   for (const [id, z] of AANKOMST) { const a = huidige.find(b => b.id === id); if (a) rijen.push({ a, z }); }
-  if (!S.lijst || !rijen.length) { el.style.display = 'none'; return; }
+  const gedempt = huidige.filter(a => a.z && a.z.alarm && a.z.gedempt);
+  if (!S.lijst) rijen.length = 0;
+  if (!rijen.length && !gedempt.length) { el.style.display = 'none'; return; }
   rijen.sort((p, q) => (q.z.geland - p.z.geland) || (p.z.A - q.z.A));
-  let vorige = null, html = `<div class="kop">Landingen baan ${S.baan}</div>`;
+  let vorige = null, html = rijen.length ? `<div class="kop">Landingen baan ${S.baan}</div>` : '';
   for (const { a, z } of rijen) {
     const r = Math.round((z.A - nu) / 1000);
     const klok = z.geland ? 'geland' : r <= 0 ? 'nu' : Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0');
@@ -510,15 +518,19 @@ function tekenLijst() {
     // rechts: tijd na het vorige toestel (eerste toestel: niets)
     const g = !z.geland && vorige ? Math.max(0, Math.round((z.A - vorige.A) / 1000)) : null;
     const tussen = g === null ? '' : '+' + Math.floor(g / 60) + ':' + String(g % 60).padStart(2, '0');
-    html += `<div class="lrij${kort ? ' kort' : ''}${z.geland ? ' geland' : ''}" data-id="${esc(a.id)}"><b class="klok">${klok}</b>` +
-      `<span class="sw ${a.zwever ? 'Z' : 'M'}">${a.zwever ? 'Z' : 'M'}</span><span class="nm">${esc(a.naam)}` +
+    const inAlarm = a.z && a.z.alarm, ged = inAlarm && a.z.gedempt;
+    html += `<div class="lrij${kort ? ' kort' : ''}${z.geland ? ' geland' : ''}${ged ? ' ged' : ''}" data-id="${esc(a.id)}"${ged ? ' data-ontdemp="1"' : ''}><b class="klok">${klok}</b>` +
+      `<span class="sw ${a.zwever ? 'Z' : 'M'}">${a.zwever ? 'Z' : 'M'}</span><span class="nm${inAlarm ? ' rood' : ''}">${esc(a.naam)}` +
       `<small>${z.geland ? '' : z.fase + ' · ' + hoogteTekst(a)}</small></span><b class="tussen">${tussen}</b></div>`;
     if (!z.geland) vorige = z;
   }
+  const inLijst = new Set(rijen.map(r => r.a.id)), rest = gedempt.filter(a => !inLijst.has(a.id));
+  if (rest.length) {
+    html += `<div class="kop2">Gedempte alarmen</div>`;
+    for (const a of rest) html += `<div class="lrij ged" data-id="${esc(a.id)}" data-ontdemp="1"><span class="sw ${a.zwever ? 'Z' : 'M'}">${a.zwever ? 'Z' : 'M'}</span>` +
+      `<span class="nm rood">${esc(a.naam)}<small>${a.z.nu ? 'NU: ' + TEKST[a.z.nu] : TEKST[a.z.type]} · ${hoogteTekst(a)} · tik = alarm terug</small></span></div>`;
+  }
   el.innerHTML = html; el.style.display = 'block';
-  // op brede schermen net onder de alarmbalk
-  const bar = document.getElementById('alarm');
-  el.style.top = innerWidth > 600 ? (bar.className ? bar.getBoundingClientRect().bottom + 8 + 'px' : 'calc(env(safe-area-inset-top) + 8px)') : '';
 }
 
 /* ---------- alarm: voorspelling, hysterese en dempen ---------- */
@@ -585,7 +597,7 @@ function beoordeelAlles(lijst) {
     if (z.gedempt) {
       if (veilig) { z.demptVeiligSinds = z.demptVeiligSinds || nu; if (nu - z.demptVeiligSinds >= DEMPEN_TOT_VEILIG) { z.gedempt = false; z.nuGemeld = false; } }
       else z.demptVeiligSinds = null;
-      if (v0) { z.nuWegSinds = null; if (!z.nuGemeld) { z.nuGemeld = true; kortMelden = true; } }
+      if (v0) { z.nuWegSinds = null; if (!z.nuGemeld) { z.nuGemeld = true; kortMelden = true; z.flitsTot = nu + 5000; } }
       else if (z.nuGemeld) { z.nuWegSinds = z.nuWegSinds || nu; if (nu - z.nuWegSinds >= NU_OPNIEUW_NA) z.nuGemeld = false; }
     }
     a.z = z;
@@ -600,8 +612,8 @@ function demp(ids) {
   for (const id of ids) { const z = TOESTAND.get(id); if (z && z.alarm) { z.gedempt = true; z.demptVeiligSinds = null; z.nuGemeld = !!z.nu; } }
   teken();
 }
-let flitsTot = 0;
-function flitsBalk() { flitsTot = Date.now() + 4000; }
+function flitsBalk() {}
+function ontdemp(id) { const z = TOESTAND.get(id); if (z) { z.gedempt = false; z.demptVeiligSinds = null; z.nuGemeld = false; } laatsteAlarmGeluid = 0; teken(); }
 
 /* ---------- tekenen ---------- */
 const MARKERS = new Map();
@@ -666,18 +678,14 @@ function teken() {
   tekenBalk(); tekenStatus(); tekenLijst();
 }
 function tekenBalk() {
-  const el = document.getElementById('alarm');
-  const al = huidige.filter(a => a.z && a.z.alarm).sort((p, q) => (p.z.gedempt - q.z.gedempt) || ((p.z.tot ?? 0) - (q.z.tot ?? 0)));
-  const actief = al.filter(a => !a.z.gedempt);
-  if (!al.length) { el.className = ''; el.innerHTML = ''; return; }
-  const regel = a => `${esc(a.naam)} ${hoogteTekst(a)}: ${a.z.nu ? 'NU ' + TEKST[a.z.nu] : TEKST[a.z.type] + ' over ' + a.z.tot + ' s'}`;
-  if (actief.length) {
-    el.className = 'rood';
-    el.innerHTML = '⚠ ' + actief.map(regel).join(' · ') + '<small>Tik om te dempen</small>';
-  } else {
-    el.className = 'gedempt';
-    el.innerHTML = (Date.now() < flitsTot ? '⚠ OVERTREDING: ' : 'Gedempt: ') + al.map(regel).join(' · ');
-  }
+  const el = document.getElementById('alarm'), nu = Date.now();
+  // actieve alarmen, plus een gedempt toestel kort na een echte overtreding
+  const al = huidige.filter(a => a.z && a.z.alarm && (!a.z.gedempt || nu < (a.z.flitsTot || 0)))
+    .sort((p, q) => (!!p.z.nu === !!q.z.nu ? (p.z.tot ?? 0) - (q.z.tot ?? 0) : (q.z.nu ? 1 : -1)));
+  el.innerHTML = al.map(a => `<div class="arij${a.z.gedempt ? ' flits' : ''}" data-id="${esc(a.id)}">` +
+    `<b>⚠ ${esc(a.naam)} ${hoogteTekst(a)}</b>` +
+    `<span>${a.z.nu ? 'NU: ' + TEKST[a.z.nu] : TEKST[a.z.type] + ' over ' + a.z.tot + ' s'}</span>` +
+    `<small>${a.z.gedempt ? 'Echte overtreding (gedempt)' : 'Tik om te dempen'}</small></div>`).join('');
 }
 function chip(tekst, soort, klik) { return `<span class="chip ${soort}${klik ? ' klik' : ''}"${klik ? ` data-klik="${klik}"` : ''}>${tekst}</span>`; }
 function tekenStatus() {
@@ -756,8 +764,9 @@ document.querySelectorAll('#instel input, #instel select').forEach(el => el.addE
 $('bInstel').onclick = () => { vulPaneel(); $('instel').classList.add('open'); };
 $('bSluit').onclick = () => $('instel').classList.remove('open');
 $('bVeld').onclick = () => kaart.setView(F, 11);
-$('alarm').onclick = () => demp(huidige.filter(a => a.z && a.z.alarm && !a.z.gedempt).map(a => a.id));
-$('lijst').onclick = e => { const r = e.target.closest('[data-id]'); const m = r && MARKERS.get(r.dataset.id); if (m) { kaart.panTo(m.mk.getLatLng()); m.mk.openPopup(); } };
+$('alarm').onclick = e => { const r = e.target.closest('[data-id]'); if (r) demp([r.dataset.id]); };
+$('lijst').onclick = e => { const r = e.target.closest('[data-id]'); if (!r) return; if (r.dataset.ontdemp) ontdemp(r.dataset.id);
+  const m = MARKERS.get(r.dataset.id); if (m) { kaart.panTo(m.mk.getLatLng()); m.mk.openPopup(); } };
 $('status').onclick = e => { const k = e.target.closest('[data-klik]'); if (k) { vulPaneel(); $('instel').classList.add('open'); } };
 $('start').onclick = () => { $('start').remove(); geluidAan(); piep([[880, 0.08]]); houdWakker(); };
 document.addEventListener('pointerdown', geluidAan, { passive: true });

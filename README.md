@@ -38,7 +38,7 @@ Staat de area uit, dan is de hele CTR verboden en geldt de TMA ook boven de area
 Lieren: als "Zwevers actief" aan staat, geeft het kruisen van de baan (plus 300 m aan elk eind) onder 2000 ft QNH alarm, voorspeld of echt. Opstijgen en landen langs de baan (koers binnen 30° van de baanas) telt niet als kruisen. Dit geldt voor al het verkeer onder de alarmgrens, ook transponderverkeer.
 
 Tegen pendelen: het alarm gaat pas uit na 30 s aaneen veilig, met een marge van 300 m en 50 m in de hele voorspelling.
-Dempen: tik op de alarmbalk (alle alarmen) of op een rood toestel. Een gedempt toestel blijft gedempt tot het 3 minuten aaneen veilig is. Alleen een echte overtreding (niet meer dreigend) meldt een gedempt toestel nog één keer kort.
+Alarmen staan rechts, één kaartje per toestel. Dempen: tik op het kaartje of op het rode toestel. Een gedempt toestel staat links in het rood (in de landingslijst of onder "Gedempte alarmen"); tik erop om het alarm terug te tonen. Een gedempt toestel blijft gedempt tot het 3 minuten aaneen veilig is. Alleen een echte overtreding (niet meer dreigend) meldt een gedempt toestel nog één keer kort (geluid en 5 s een kaartje met gele rand).
 Transponderverkeer geeft standaard geen alarm (verkeersvliegtuigen en militairen in de CTR); dat kan aan in de instellingen. Verkeer boven 2500 m boven het veld telt niet mee.
 
 Demomodus (instellingen): zeven nagebootste toestellen. Een zwever klimt in de area door de max. hoogte, een motor vliegt ten zuiden van de area de CTR in, een motor klimt in het noordwesten door de TMA, een zwever vliegt het zwevercircuit en een motor het motorcircuit (beide in de landingslijst), een zwever komt laag terug uit de area, en een motor kruist de baan op 1200 ft (lieralarm).
