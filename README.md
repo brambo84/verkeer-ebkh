@@ -23,7 +23,7 @@ De circuits komen rechtstreeks uit de vectoren van de VAC (AD 2.PVT-EBKH-VAC.01,
 
 Links (op een gsm onderaan) staat een chronologische lijst met een aftelklok tot het einde van de finale van de actieve baan.
 Een toestel komt in de lijst als het in zijn circuit vliegt (zwever: zwevercircuit, motor: motorcircuit; binnen 350 of 600 m van het pad, met een koers die past) of als het laag naar het begin van de downwind vliegt (zwever onder 450 m binnen 6 km, motor onder 600 m binnen 12 km). Klimmende toestellen (lieren, slepen, thermiek) tellen niet mee.
-De tijd is de resterende weglengte langs het circuit gedeeld door de grondsnelheid (zwever 80 tot 145 km/u, motor 110 tot 215 km/u), afgevlakt zodat ze niet springt. Ligt een aankomst minder dan 1 minuut na de vorige, dan kleurt de regel oranje ("kort na vorige"). Na de landing blijft "geland" 1 minuut staan. Tik op een regel om het toestel te tonen.
+De tijd is de resterende weglengte langs het circuit gedeeld door de grondsnelheid (zwever 80 tot 145 km/u, motor 110 tot 215 km/u), afgevlakt zodat ze niet springt. Ligt een aankomst minder dan 1 minuut na de vorige, dan kleurt de regel oranje. Rechts staat de tijd na het vorige toestel (bij het eerste niets). Na de landing blijft "geland" 1 minuut staan. Tik op een regel om het toestel te tonen.
 
 ## Alarm
 

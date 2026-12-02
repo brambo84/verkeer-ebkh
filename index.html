@@ -44,14 +44,16 @@
   .tst .lbl { position:absolute; left:16px; top:-12px; white-space:nowrap; font:700 13px system-ui,sans-serif; color:#000; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; pointer-events:none; }
   .tst .lbl i { font-style:normal; font-weight:500; }
   .tst svg { position:absolute; left:-15px; top:-15px; overflow:visible; }
-  #lijst { position:absolute; left:8px; top:calc(env(safe-area-inset-top) + 76px); width:270px; max-height:50vh; overflow-y:auto; z-index:1000; display:none;
+  #lijst { position:absolute; left:8px; top:calc(env(safe-area-inset-top) + 76px); width:340px; max-height:50vh; overflow-y:auto; z-index:1000; display:none;
            background:rgba(9,9,11,.92); border:1px solid var(--lijn); border-radius:12px; padding:6px 0; }
   #lijst .kop { font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.05em; padding:2px 12px 6px; }
   .lrij { display:flex; align-items:center; gap:8px; padding:6px 12px; border-left:4px solid transparent; cursor:pointer; }
   .lrij.kort { border-left-color:var(--oranje); background:rgba(245,158,11,.12); }
   .lrij.geland { opacity:.5; }
   .lrij .klok { font:700 22px ui-monospace,Consolas,monospace; min-width:72px; text-align:right; }
-  .lrij .nm { font-weight:600; line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .lrij .nm { flex:1; min-width:0; font-weight:600; line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .lrij .tussen { font:700 17px ui-monospace,Consolas,monospace; color:var(--mut); min-width:52px; text-align:right; }
+  .lrij.kort .tussen { color:var(--oranje); }
   .lrij .nm small { display:block; font-weight:400; color:var(--mut); font-size:13px; }
   .sw { font:700 13px system-ui,sans-serif; border-radius:6px; padding:2px 6px; color:#000; }
   .sw.Z { background:#fff; } .sw.M { background:#facc15; }
@@ -139,7 +141,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 'use strict';
-const VERSIE = '0.2.1';
+const VERSIE = '0.2.2';
 
 /* ---------- vaste gegevens (uit keiheuvel-area v6) ---------- */
 const F = [51.180833, 5.220833];                 // EBKH ARP (AIP)
@@ -505,9 +507,12 @@ function tekenLijst() {
     const r = Math.round((z.A - nu) / 1000);
     const klok = z.geland ? 'geland' : r <= 0 ? 'nu' : Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0');
     const kort = !z.geland && vorige && z.A - vorige.A < 60e3;
+    // rechts: tijd na het vorige toestel (eerste toestel: niets)
+    const g = !z.geland && vorige ? Math.max(0, Math.round((z.A - vorige.A) / 1000)) : null;
+    const tussen = g === null ? '' : '+' + Math.floor(g / 60) + ':' + String(g % 60).padStart(2, '0');
     html += `<div class="lrij${kort ? ' kort' : ''}${z.geland ? ' geland' : ''}" data-id="${esc(a.id)}"><b class="klok">${klok}</b>` +
       `<span class="sw ${a.zwever ? 'Z' : 'M'}">${a.zwever ? 'Z' : 'M'}</span><span class="nm">${esc(a.naam)}` +
-      `<small>${z.geland ? '' : z.fase + ' · ' + hoogteTekst(a)}${kort ? ' · kort na vorige' : ''}</small></span></div>`;
+      `<small>${z.geland ? '' : z.fase + ' · ' + hoogteTekst(a)}</small></span><b class="tussen">${tussen}</b></div>`;
     if (!z.geland) vorige = z;
   }
   el.innerHTML = html; el.style.display = 'block';
