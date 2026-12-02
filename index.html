@@ -139,7 +139,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 'use strict';
-const VERSIE = '0.2.0';
+const VERSIE = '0.2.1';
 
 /* ---------- vaste gegevens (uit keiheuvel-area v6) ---------- */
 const F = [51.180833, 5.220833];                 // EBKH ARP (AIP)
@@ -172,10 +172,11 @@ const CIRC = {"M07":[[0.327,0.154],[1.494,0.719],[1.522,0.738],[1.546,0.757],[1.
 
 /* ---------- instellingen (localStorage per toestel) ---------- */
 const DEF = { baan: '07', area: true, max: null, maxDatum: '', tma: 725, straal: 25, geluid: true, vooruit: 90,
-              adsbAlarm: false, plafond: 2500, demo: false, qnhAuto: true, qnh: 1013, worker: '',
+              adsbAlarm: false, plafond: 2500, demo: false, qnhAuto: true, qnh: 1013, worker: 'https://ebkh-verkeer.bramvanuytven.workers.dev',
               lier: true, lierFt: 2000, lijst: true };
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('ebkh-instel') || '{}')); } catch (e) {}
+if (!S.workerGezet) { if (!S.worker) S.worker = DEF.worker; S.workerGezet = true; }   // eenmalig: standaard-Worker
 const bewaar = () => localStorage.setItem('ebkh-instel', JSON.stringify(S));
 const vandaag = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 const maxVandaag = () => S.maxDatum === vandaag() && S.max > 0;

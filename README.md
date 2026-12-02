@@ -52,6 +52,8 @@ Demomodus (instellingen): zeven nagebootste toestellen. Een zwever klimt in de a
 5. Het adres staat bovenaan, bv. `https://ebkh-verkeer.<jouw-naam>.workers.dev`. Test in de browser: `<adres>/metar?ids=EBBL` moet JSON tonen.
 6. Open de app, tandwiel, en plak het adres bij "Worker-adres". Onderaan verschijnt "ADS-B" en de QNH komt uit de METAR.
 
+Staat sinds 2/12: `https://ebkh-verkeer.bramvanuytven.workers.dev` (account van Bram). Dat adres staat standaard in de app.
+
 Het gratis plan geeft 100 000 oproepen per dag. Eén scherm vraagt om de 10 s ADS-B en om de 10 min METAR: ongeveer 9 000 per dag, genoeg voor een tiental schermen tegelijk.
 Wil je de app ook lokaal testen met de Worker, dan staat `http://localhost:8765` al in `TOEGELATEN` bovenaan `worker.js`.
 
