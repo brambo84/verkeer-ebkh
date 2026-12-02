@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Verkeer EBKH</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  :root { --bg:#09090b; --pan:#18181b; --lijn:#3f3f46; --txt:#f4f4f5; --mut:#a1a1aa; --rood:#ef4444; --oranje:#f59e0b; --groen:#22c55e; --blauw:#60a5fa; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:#000; color:var(--txt); font:16px system-ui,-apple-system,"Segoe UI",sans-serif; overflow:hidden; }
+  #kaart { position:absolute; inset:0; background:#d4d4d8; }
+  .knop { background:var(--pan); color:var(--txt); border:1px solid var(--lijn); border-radius:10px; font:600 18px system-ui,sans-serif; padding:8px 12px; min-width:46px; min-height:46px; cursor:pointer; }
+  #knoppen { position:absolute; top:calc(env(safe-area-inset-top) + 8px); right:8px; z-index:1000; display:flex; flex-direction:column; gap:8px; }
+  #alarm { position:absolute; left:8px; right:64px; top:calc(env(safe-area-inset-top) + 8px); z-index:1001; display:none; border-radius:12px; padding:10px 14px; font:700 18px system-ui,sans-serif; cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.5); }
+  #alarm.rood { display:block; background:var(--rood); color:#fff; animation:knip 1s infinite; }
+  #alarm.gedempt { display:block; background:#78350f; color:#fde68a; }
+  #alarm small { display:block; font-weight:500; font-size:14px; opacity:.9; }
+  @keyframes knip { 50% { background:#991b1b; } }
+  #status { position:absolute; left:8px; bottom:calc(env(safe-area-inset-bottom) + 22px); z-index:1000; display:flex; flex-wrap:wrap; gap:6px; max-width:calc(100% - 16px); }
+  .chip { background:rgba(24,24,27,.92); border:1px solid var(--lijn); border-radius:999px; padding:4px 10px; font-size:14px; white-space:nowrap; }
+  .chip.ok { border-color:#166534; } .chip.let { border-color:var(--oranje); color:#fde68a; } .chip.fout { border-color:var(--rood); color:#fca5a5; }
+  .chip.klik { cursor:pointer; }
+  #instel { position:absolute; top:0; right:0; bottom:0; width:min(420px,100%); z-index:1100; background:var(--bg); border-left:1px solid var(--lijn); transform:translateX(105%); transition:transform .2s; overflow-y:auto; padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+  #instel.open { transform:none; }
+  #instel h2 { margin:4px 0 12px; font-size:22px; display:flex; justify-content:space-between; align-items:center; }
+  #instel h3 { margin:20px 0 6px; font-size:15px; color:var(--mut); text-transform:uppercase; letter-spacing:.05em; }
+  .rij { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid #27272a; }
+  .rij span small { display:block; color:var(--mut); font-size:13px; }
+  .rij input[type=number], .rij input[type=text], .rij select { width:120px; font:600 18px system-ui,sans-serif; padding:8px; border-radius:8px; border:1px solid var(--lijn); background:#000; color:#fff; }
+  .rij input[type=text] { width:190px; font-size:14px; }
+  .rij input[type=checkbox] { width:28px; height:28px; accent-color:var(--groen); }
+  .rij.vandaag-leeg { background:#422006; border-radius:8px; padding-left:8px; padding-right:8px; }
+  .uitleg { color:var(--mut); font-size:13px; line-height:1.4; }
+  #start { position:absolute; inset:0; z-index:2000; background:rgba(0,0,0,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; text-align:center; padding:24px; cursor:pointer; }
+  #start b { font-size:26px; } #start p { color:var(--mut); max-width:420px; margin:0; }
+  .tst { width:0; height:0; }
+  .tst .lbl { position:absolute; left:16px; top:-12px; white-space:nowrap; font:700 13px system-ui,sans-serif; color:#000; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; pointer-events:none; }
+  .tst .lbl i { font-style:normal; font-weight:500; }
+  .tst svg { position:absolute; left:-15px; top:-15px; overflow:visible; }
+  #lijst { position:absolute; left:8px; top:calc(env(safe-area-inset-top) + 76px); width:270px; max-height:50vh; overflow-y:auto; z-index:1000; display:none;
+           background:rgba(9,9,11,.92); border:1px solid var(--lijn); border-radius:12px; padding:6px 0; }
+  #lijst .kop { font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.05em; padding:2px 12px 6px; }
+  .lrij { display:flex; align-items:center; gap:8px; padding:6px 12px; border-left:4px solid transparent; cursor:pointer; }
+  .lrij.kort { border-left-color:var(--oranje); background:rgba(245,158,11,.12); }
+  .lrij.geland { opacity:.5; }
+  .lrij .klok { font:700 22px ui-monospace,Consolas,monospace; min-width:72px; text-align:right; }
+  .lrij .nm { font-weight:600; line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .lrij .nm small { display:block; font-weight:400; color:var(--mut); font-size:13px; }
+  .sw { font:700 13px system-ui,sans-serif; border-radius:6px; padding:2px 6px; color:#000; }
+  .sw.Z { background:#fff; } .sw.M { background:#facc15; }
+  @media (max-width:600px) { #lijst { left:8px; right:8px; width:auto; top:auto; bottom:calc(env(safe-area-inset-bottom) + 96px); max-height:32vh; } }
+  .leaflet-popup-content { font-size:15px; line-height:1.45; }
+  .leaflet-popup-content b { font-size:16px; }
+  .baan-lbl { font:700 12px system-ui,sans-serif; color:#111; text-shadow:0 0 3px #fff,0 0 3px #fff; white-space:nowrap; }
+</style>
+</head>
+<body>
+<div id="kaart"></div>
+
+<div id="alarm" title="Tik om te dempen"></div>
+
+<div id="knoppen">
+  <button class="knop" id="bInstel" title="Instellingen">&#9881;</button>
+  <button class="knop" id="bVeld" title="Naar het veld">&#8982;</button>
+</div>
+
+<div id="status"></div>
+
+<div id="lijst"></div>
+
+<div id="instel">
+  <h2>Instellingen <button class="knop" id="bSluit">&times;</button></h2>
+
+  <h3>Vandaag</h3>
+  <label class="rij"><span>Actieve baan<small>Kiest het circuit (links: 07 noord, 25 zuid)</small></span>
+    <select id="s_baan"><option value="07">07</option><option value="25">25</option></select></label>
+  <label class="rij"><span>Keiheuvel area actief<small>Uit = CTR overal verboden en TMA ook boven de area</small></span>
+    <input type="checkbox" id="s_area"></label>
+  <label class="rij" id="rijMax"><span>Max. hoogte Brogel (m)<small id="maxUitleg">Boven het veld, volgens de briefing van vandaag</small></span>
+    <input type="number" id="s_max" inputmode="numeric" min="100" max="3000" step="10"></label>
+  <label class="rij"><span>Zwevers actief (lieren)<small>Dan geeft het kruisen van de baan onder de lierhoogte alarm</small></span>
+    <input type="checkbox" id="s_lier"></label>
+  <label class="rij"><span>Baan niet kruisen onder (ft)<small>QNH-hoogte; baan plus 300 m aan elk eind</small></span>
+    <input type="number" id="s_lierFt" inputmode="numeric" min="500" max="5000" step="100"></label>
+  <label class="rij"><span>Landingslijst<small>Voorspelde aankomst op het einde van de finale</small></span>
+    <input type="checkbox" id="s_lijst"></label>
+
+  <h3>Luchtruim</h3>
+  <label class="rij"><span>TMA buiten de area (m)<small>Boven het veld. 2500 ft AMSL = 725 m</small></span>
+    <input type="number" id="s_tma" inputmode="numeric" min="100" max="3000" step="5"></label>
+  <label class="rij"><span>Straal (km)<small>Verkeer tot zo ver van het veld</small></span>
+    <input type="number" id="s_straal" inputmode="numeric" min="5" max="40" step="1"></label>
+
+  <h3>Alarm</h3>
+  <label class="rij"><span>Geluid</span><input type="checkbox" id="s_geluid"></label>
+  <label class="rij"><span>Vooruitkijken (s)<small>Voorspelde positie over zoveel seconden</small></span>
+    <input type="number" id="s_vooruit" inputmode="numeric" min="30" max="180" step="15"></label>
+  <label class="rij"><span>Alarm ook voor transponderverkeer<small>Standaard uit: verkeersvliegtuigen en militairen in de CTR mogen er wel zijn</small></span>
+    <input type="checkbox" id="s_adsbAlarm"></label>
+  <label class="rij"><span>Geen alarm boven (m)<small>Boven het veld; hoger verkeer wordt grijs getoond</small></span>
+    <input type="number" id="s_plafond" inputmode="numeric" min="500" max="6000" step="100"></label>
+  <label class="rij"><span>Demomodus<small>Zeven nagebootste toestellen om alarm en landingslijst te testen</small></span>
+    <input type="checkbox" id="s_demo"></label>
+
+  <h3>QNH</h3>
+  <label class="rij"><span>QNH automatisch<small id="qnhUitleg">Uit de METAR van EBBL, EHEH of EBAW (via de Worker)</small></span>
+    <input type="checkbox" id="s_qnhAuto"></label>
+  <label class="rij"><span>QNH handmatig (hPa)<small>Wordt gebruikt als automatisch uit staat of niets geeft</small></span>
+    <input type="number" id="s_qnh" inputmode="numeric" min="950" max="1060" step="1"></label>
+
+  <h3>Transponder (ADS-B)</h3>
+  <label class="rij"><span>Worker-adres<small>Bv. https://ebkh-verkeer.&lt;naam&gt;.workers.dev, leeg = geen ADS-B en geen automatische QNH</small></span>
+    <input type="text" id="s_worker" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+
+  <h3>Legende</h3>
+  <p class="uitleg">
+    Wit = zwever (FLARM), geel = motor (FLARM), lichtblauw = transponder, grijs = te hoog of oud.
+    Rood = alarm, oranje = gedempt alarm. De stippellijn wijst naar de voorspelde positie.
+    Hoogtes in meter boven het veld (123 ft, VAC). FLARM geeft GPS-hoogte, transponder drukhoogte die met de QNH wordt omgerekend.
+    Tik op de alarmbalk om alle alarmen te dempen, of op een rood toestel om dat ene te dempen.
+    Een gedempt toestel blijft gedempt tot het 3 minuten aaneen veilig is; alleen een echte overtreding meldt het nog één keer kort.
+  </p>
+  <p class="uitleg">Verkeer: Open Glider Network (no-track en no-ident uit de OGN-database worden gerespecteerd) en adsb.fi/adsb.lol. Alleen ter ondersteuning: geen vervanging van uitkijken of de radio.</p>
+  <p class="uitleg" id="versie"></p>
+</div>
+
+<div id="start">
+  <b>Verkeer EBKH</b>
+  <p>Tik om te starten. Dat zet het geluid aan en houdt het scherm wakker.</p>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+'use strict';
+const VERSIE = '0.2.0';
+
+/* ---------- vaste gegevens (uit keiheuvel-area v6) ---------- */
+const F = [51.180833, 5.220833];                 // EBKH ARP (AIP)
+const VELD_M = 37;                               // AD ELEV 123 ft (VAC 19-FEB-2026)
+const KX = 111.32 * Math.cos(F[0] * Math.PI / 180), KY = 111.13;
+const naLokaal = (lat, lon) => [(lon - F[1]) * KX, (lat - F[0]) * KY];
+const naLL = (x, y) => [F[0] + y / KY, F[1] + x / KX];
+const AREA_LL = [[51.187333, 5.137778], [51.141333, 5.224444], [51.19, 5.316667], [51.261944, 5.316667], [51.263333, 5.28]];
+const AREA = AREA_LL.map(p => naLokaal(p[0], p[1]));
+const RHD = 67 * Math.PI / 180, BAAN_KM = 0.69;
+// CTR Kleine-Brogel One + Two (AIP EBBL AD 2.17 en ENR 2.2), samen als één veelhoek
+const CTR = (() => {
+  const L = naLokaal, R = 9.26;                  // 5 NM
+  const boog = (c, van, tot, ccw) => {
+    let a0 = Math.atan2(van[0] - c[0], van[1] - c[1]), a1 = Math.atan2(tot[0] - c[0], tot[1] - c[1]), uit = [];
+    if (ccw) { while (a1 > a0) a1 -= 2 * Math.PI; } else { while (a1 < a0) a1 += 2 * Math.PI; }
+    const n = Math.ceil(Math.abs(a1 - a0) / (3 * Math.PI / 180));
+    for (let k = 1; k < n; k++) { const a = a0 + (a1 - a0) * k / n; uit.push([c[0] + R * Math.sin(a), c[1] + R * Math.cos(a)]); }
+    return uit;
+  };
+  const A = L(51.295278, 5.515833), B = L(51.136111, 5.210556), C1 = L(51.079167, 5.3075),
+        D = L(51.022222, 5.403889), E = L(51.181111, 5.708611), C2 = L(51.239167, 5.613889);
+  return [A, B, ...boog(C1, B, D, true), D, E, ...boog(C2, E, A, true)];
+})();
+const LIER_EXTRA_KM = 0.3;                        // liergebied: baan plus 300 m aan elk eind
+const DW = { '07': naLokaal(51.186389, 5.223333), '25': naLokaal(51.175, 5.218056) };
+// circuits uit de VAC (AD 2.PVT-EBKH-VAC.01, 19-FEB-2026), lokaal km, in vliegrichting, eindigen op de drempel
+// M = motor 1000 ft AGL, Z = zwever 750 ft AGL
+const CIRC = {"M07":[[0.327,0.154],[1.494,0.719],[1.522,0.738],[1.546,0.757],[1.569,0.777],[1.591,0.799],[1.611,0.821],[1.631,0.845],[1.651,0.872],[1.667,0.898],[1.683,0.928],[1.699,0.958],[1.713,0.995],[1.723,1.024],[1.732,1.053],[1.741,1.095],[1.745,1.125],[1.748,1.162],[1.749,1.202],[1.747,1.235],[1.744,1.266],[1.739,1.296],[1.73,1.335],[1.72,1.367],[1.704,1.41],[1.691,1.441],[1.676,1.468],[1.66,1.494],[1.644,1.52],[1.625,1.544],[1.605,1.567],[1.584,1.59],[1.562,1.611],[1.539,1.631],[1.514,1.649],[1.487,1.668],[1.46,1.685],[1.422,1.706],[0.336,2.318],[0.273,2.353],[0.246,2.367],[0.218,2.378],[0.189,2.388],[0.159,2.397],[0.129,2.404],[0.099,2.41],[0.069,2.414],[0.038,2.416],[0.008,2.417],[-0.023,2.415],[-0.053,2.413],[-0.084,2.408],[-0.114,2.403],[-1.664,2.14],[-1.805,2.116],[-2.374,2.018],[-2.404,2.011],[-2.433,2.002],[-2.462,1.992],[-2.49,1.979],[-2.518,1.966],[-2.544,1.951],[-2.57,1.935],[-2.595,1.917],[-2.621,1.896],[-2.644,1.875],[-2.67,1.849],[-2.692,1.824],[-2.714,1.795],[-2.732,1.77],[-2.747,1.743],[-2.762,1.716],[-2.775,1.689],[-2.786,1.66],[-2.797,1.625],[-2.806,1.596],[-2.811,1.566],[-2.817,1.53],[-2.82,1.499],[-2.821,1.469],[-2.82,1.438],[-2.817,1.401],[-2.813,1.353],[-2.648,-0.343],[-2.639,-0.435],[-2.633,-0.469],[-2.626,-0.503],[-2.617,-0.536],[-2.605,-0.57],[-2.592,-0.602],[-2.576,-0.634],[-2.558,-0.666],[-2.538,-0.695],[-2.517,-0.724],[-2.494,-0.751],[-2.469,-0.776],[-2.443,-0.8],[-2.416,-0.822],[-2.387,-0.842],[-2.358,-0.86],[-2.328,-0.876],[-2.297,-0.89],[-2.265,-0.903],[-2.231,-0.913],[-2.197,-0.922],[-2.162,-0.929],[-2.127,-0.933],[-2.091,-0.935],[-2.055,-0.935],[-2.019,-0.933],[-1.984,-0.928],[-1.949,-0.921],[-1.916,-0.912],[-1.883,-0.902],[-1.851,-0.889],[-1.764,-0.848],[-0.743,-0.358],[-0.313,-0.152]],"M25":[[-0.313,-0.153],[-1.873,-0.903],[-1.915,-0.93],[-1.954,-0.96],[-1.99,-0.994],[-2.023,-1.031],[-2.053,-1.07],[-2.079,-1.112],[-2.101,-1.156],[-2.119,-1.202],[-2.134,-1.249],[-2.144,-1.298],[-2.15,-1.347],[-2.151,-1.396],[-2.149,-1.446],[-2.142,-1.494],[-2.131,-1.543],[-2.115,-1.59],[-2.096,-1.635],[-1.679,-2.513],[-1.655,-2.556],[-1.628,-2.598],[-1.597,-2.637],[-1.563,-2.673],[-1.527,-2.706],[-1.487,-2.736],[-1.445,-2.762],[-1.401,-2.784],[-1.354,-2.803],[-1.307,-2.817],[-1.258,-2.827],[-1.209,-2.833],[-1.16,-2.835],[-1.11,-2.832],[-1.061,-2.825],[-1.013,-2.814],[-0.966,-2.798],[-0.921,-2.779],[3.431,-0.691],[3.472,-0.664],[3.511,-0.633],[3.547,-0.599],[3.58,-0.562],[3.61,-0.523],[3.636,-0.481],[3.658,-0.437],[3.677,-0.391],[3.691,-0.343],[3.701,-0.295],[3.707,-0.246],[3.709,-0.196],[3.706,-0.147],[3.699,-0.098],[3.688,-0.05],[3.672,-0.003],[3.653,0.043],[3.629,0.086],[3.602,0.128],[3.572,0.167],[3.538,0.203],[3.501,0.236],[3.461,0.265],[3.419,0.291],[2.363,0.861],[2.319,0.883],[2.273,0.901],[2.225,0.916],[2.177,0.925],[2.127,0.931],[2.078,0.932],[2.028,0.929],[1.979,0.922],[1.931,0.91],[1.884,0.895],[1.838,0.875],[1.795,0.851],[0.355,0.167]],"Z07":[[0.387,0.697],[-0.775,0.14],[-0.815,0.113],[-0.845,0.074],[-0.861,0.028],[-0.862,-0.02],[-0.848,-0.066],[-0.781,-0.206],[-0.754,-0.246],[-0.715,-0.275],[-0.669,-0.291],[-0.621,-0.292],[-0.586,-0.283],[-0.313,-0.152]],"Z25":[[-0.373,-0.697],[0.789,-0.14],[0.829,-0.112],[0.859,-0.074],[0.875,-0.028],[0.876,0.02],[0.862,0.066],[0.795,0.206],[0.768,0.246],[0.729,0.275],[0.683,0.291],[0.635,0.292],[0.588,0.279],[0.327,0.154]]};
+
+/* ---------- instellingen (localStorage per toestel) ---------- */
+const DEF = { baan: '07', area: true, max: null, maxDatum: '', tma: 725, straal: 25, geluid: true, vooruit: 90,
+              adsbAlarm: false, plafond: 2500, demo: false, qnhAuto: true, qnh: 1013, worker: '',
+              lier: true, lierFt: 2000, lijst: true };
+let S = Object.assign({}, DEF);
+try { Object.assign(S, JSON.parse(localStorage.getItem('ebkh-instel') || '{}')); } catch (e) {}
+const bewaar = () => localStorage.setItem('ebkh-instel', JSON.stringify(S));
+const vandaag = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+const maxVandaag = () => S.maxDatum === vandaag() && S.max > 0;
+// zonder max van vandaag: rekenen met de TMA-hoogte (veilige kant) en waarschuwen
+const maxArea = () => maxVandaag() ? S.max : S.tma;
+
+/* ---------- geometrie ---------- */
+function pip(Q, x, y) {
+  let c = false;
+  for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) {
+    const a = Q[i], b = Q[j];
+    if ((a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+// overtreding op een punt (x, y km; h m boven het veld), of null
+function overtreding(x, y, h) {
+  const inArea = S.area && pip(AREA, x, y);
+  if (pip(CTR, x, y) && !inArea) return 'CTR';
+  if (inArea) return h > maxArea() ? 'AREA' : null;
+  return h > S.tma ? 'TMA' : null;
+}
+const MARGE_KM = 0.3, MARGE_M = 50;
+const RING = Array.from({ length: 8 }, (_, k) => [Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)]);
+function veiligMetMarge(x, y, h) {
+  if (overtreding(x, y, h + MARGE_M)) return false;
+  for (const r of RING) if (overtreding(x + r[0] * MARGE_KM, y + r[1] * MARGE_KM, h + MARGE_M)) return false;
+  return true;
+}
+const TEKST = { CTR: 'CTR Brogel', AREA: 'boven max. area', TMA: 'boven TMA', LIER: 'kruist baan (lier)' };
+
+/* ---------- kaart ---------- */
+const kaart = L.map('kaart', { zoomControl: false, attributionControl: true }).setView(F, 11);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 17, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | OGN | adsb.fi'
+}).addTo(kaart);
+L.control.zoom({ position: 'bottomright' }).addTo(kaart);
+const ll = p => naLL(p[0], p[1]);
+
+const lagen = { ctr: null, area: null, circuit: L.layerGroup().addTo(kaart), straal: null };
+function tekenLuchtruim() {
+  if (lagen.ctr) lagen.ctr.remove();
+  if (lagen.area) lagen.area.remove();
+  if (lagen.straal) lagen.straal.remove();
+  lagen.straal = L.circle(F, { radius: S.straal * 1000, color: '#52525b', weight: 1, dashArray: '4 6', fill: false, interactive: false }).addTo(kaart);
+  lagen.ctr = L.polygon(CTR.map(ll), { color: '#dc2626', weight: 3, fillColor: '#ef4444', fillOpacity: 0.18, interactive: false }).addTo(kaart);
+  lagen.area = L.polygon(AREA.map(ll), S.area
+    ? { color: '#16a34a', weight: 3, fillColor: '#22c55e', fillOpacity: 0.10, interactive: false }
+    : { color: '#71717a', weight: 2, dashArray: '8 6', fill: false, interactive: false }).addTo(kaart);
+  lagen.ctr.bindTooltip('CTR Kleine-Brogel', { permanent: false });
+  // hoogtelabels: in de area de max. hoogte, buiten de noordwestzijde de TMA
+  const lbl = (p, tekst, kl) => L.marker(p, { interactive: false, icon: L.divIcon({ className: 'baan-lbl', iconSize: [150, 14], iconAnchor: [75, 7],
+    html: `<span style="color:${kl}">${tekst}</span>` }) });
+  lagen.labels = lagen.labels || L.layerGroup().addTo(kaart);
+  lagen.labels.clearLayers();
+  if (S.area) lbl([51.235, 5.275], 'Area max ' + (maxVandaag() ? S.max + ' m' : '? m'), '#15803d').addTo(lagen.labels);
+  lbl([51.245, 5.17], 'TMA ' + S.tma + ' m', '#334155').addTo(lagen.labels);
+  lbl([51.10, 5.43], 'CTR Kleine-Brogel', '#b91c1c').addTo(lagen.labels);
+}
+
+// circuits van de actieve baan uit de VAC: motor (blauw, 1000 ft) en zwever (groen, 750 ft), met pijltjes
+function padLengtes(P) { const c = [0]; for (let i = 1; i < P.length; i++) c.push(c[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return c; }
+function padPunt(P, cum, s) {   // punt en koers (graden) op afstand s langs het pad
+  s = Math.max(0, Math.min(cum[cum.length - 1], s));
+  let i = 1; while (i < P.length - 1 && cum[i] < s) i++;
+  const a = P[i - 1], b = P[i], f = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+  return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, koers: (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360 };
+}
+function tekenCircuit() {
+  lagen.circuit.clearLayers();
+  const b = S.baan, hd = RHD, u = [Math.sin(hd), Math.cos(hd)];
+  const pijl = (pt, kl) => L.marker(ll([pt.x, pt.y]), { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0],
+    html: `<svg width="22" height="22" style="position:absolute;left:-11px;top:-11px;transform:rotate(${pt.koers}deg)"><path d="M11 3 L18 17 L11 13 L4 17 Z" fill="${kl}" stroke="#fff" stroke-width="1.2"/></svg>` }) }).addTo(lagen.circuit);
+  for (const [soort, kl, tekst] of [['M', '#2563eb', 'Motor 1000 ft'], ['Z', '#15803d', 'Zwever 750 ft']]) {
+    const P = CIRC[soort + b], cum = padLengtes(P), Lp = cum[cum.length - 1];
+    L.polyline(P.map(ll), { color: kl, weight: soort === 'M' ? 3 : 4, opacity: 0.9, interactive: false }).addTo(lagen.circuit);
+    const n = soort === 'M' ? 6 : 3;
+    for (let k = 1; k <= n; k++) pijl(padPunt(P, cum, Lp * (k - 0.5) / n), kl);
+    const mid = padPunt(P, cum, soort === 'M' ? Lp * 0.42 : Lp * 0.3);
+    L.marker(ll([mid.x, mid.y]), { interactive: false, icon: L.divIcon({ className: 'baan-lbl', iconSize: [110, 14], iconAnchor: [55, -10],
+      html: `<span style="color:${kl}">${tekst}</span>` }) }).addTo(lagen.circuit);
+  }
+  // baan, liergebied en begin downwind
+  const h = BAAN_KM / 2, W = a => ll([a * u[0], a * u[1]]);
+  if (S.lier) L.polyline([W(-h - LIER_EXTRA_KM), W(h + LIER_EXTRA_KM)], { color: '#a21caf', weight: 12, opacity: 0.25, interactive: false }).addTo(lagen.circuit);
+  L.polyline([W(-h), W(h)], { color: '#111', weight: 7, interactive: false }).addTo(lagen.circuit);
+  L.polyline([W(-h), W(h)], { color: '#e4e4e7', weight: 2, dashArray: '6 6', interactive: false }).addTo(lagen.circuit);
+  L.circleMarker(ll(DW[b]), { radius: 6, color: '#15803d', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(lagen.circuit);
+  const thr = b === '07' ? -h - 0.12 : h + 0.12;
+  L.marker(W(thr), { interactive: false, icon: L.divIcon({ className: 'baan-lbl', iconSize: [40, 14], iconAnchor: [20, 7], html: b }) }).addTo(lagen.circuit);
+}
+
+/* ---------- geluid ---------- */
+let audio = null;
+function geluidAan() {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) {}
+}
+function piep(patroon) {   // patroon: [[freq, duur s], ...]
+  if (!S.geluid || !audio) return;
+  let t = audio.currentTime + 0.02;
+  for (const [f, d] of patroon) {
+    if (f > 0) {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+      g.gain.setValueAtTime(0.25, t + d - 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d + 0.02);
+    }
+    t += d;
+  }
+}
+const ALARM_GELUID = [[880, 0.18], [0, 0.07], [660, 0.18], [0, 0.07], [880, 0.18], [0, 0.07], [660, 0.18]];
+const KORT_GELUID = [[1000, 0.12], [0, 0.08], [1000, 0.12]];
+
+/* ---------- scherm wakker ---------- */
+let wakeLock = null;
+async function houdWakker() {
+  try { if ('wakeLock' in navigator && document.visibilityState === 'visible') { wakeLock = await navigator.wakeLock.request('screen'); } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { houdWakker(); geluidAan(); haalAlles(); } });
+
+/* ---------- gegevens ---------- */
+const BRON = { ogn: { t: 0, fout: '' }, adsb: { t: 0, fout: '' }, ddb: { t: 0, fout: '' }, metar: { t: 0, fout: '', qnh: null, stn: '' } };
+let ognLijst = [], adsbLijst = [];
+
+// OGN-database: no-track en no-ident, één keer per dag
+let NOTRACK = new Set(), NOIDENT = new Set();
+(function laadDdbCache() {
+  try { const c = JSON.parse(localStorage.getItem('ebkh-ddb') || 'null'); if (c) { NOTRACK = new Set(c.nt); NOIDENT = new Set(c.ni); BRON.ddb.t = c.t; } } catch (e) {}
+})();
+async function haalDdb() {
+  if (Date.now() - BRON.ddb.t < 24 * 3600e3 && NOTRACK.size + NOIDENT.size > 0) return;
+  try {
+    const r = await fetch('https://ddb.glidernet.org/download/?j=1&t=1', { cache: 'no-store' });
+    const d = (await r.json()).devices || [];
+    const nt = [], ni = [];
+    for (const x of d) { const id = (x.device_id || '').toUpperCase(); if (x.tracked !== 'Y') nt.push(id); if (x.identified !== 'Y') ni.push(id); }
+    NOTRACK = new Set(nt); NOIDENT = new Set(ni); BRON.ddb.t = Date.now(); BRON.ddb.fout = '';
+    localStorage.setItem('ebkh-ddb', JSON.stringify({ t: BRON.ddb.t, nt, ni }));
+  } catch (e) { BRON.ddb.fout = 'DDB niet geladen'; }
+}
+
+function kader() {
+  const dLat = S.straal / KY, dLon = S.straal / KX;
+  return { b: F[0] + dLat, c: F[0] - dLat, d: F[1] + dLon, e: F[1] - dLon };
+}
+const ZWEVER_TYPES = new Set([1, 6, 7]);
+async function haalOgn() {
+  if (S.demo) return;
+  const k = kader();
+  try {
+    const r = await fetch(`https://live.glidernet.org/lxml.php?a=0&b=${k.b.toFixed(4)}&c=${k.c.toFixed(4)}&d=${k.d.toFixed(4)}&e=${k.e.toFixed(4)}`, { cache: 'no-store' });
+    const xml = new DOMParser().parseFromString(await r.text(), 'text/xml');
+    const nu = Date.now(), lijst = [];
+    for (const m of xml.querySelectorAll('m')) {
+      // lat, lon, cn, reg, hoogte (m AMSL), tijd, leeftijd (s), koers, snelheid (km/u), vario (m/s), type, ontvanger, id, hash
+      const v = (m.getAttribute('a') || '').split(',');
+      if (v.length < 13) continue;
+      const id = v[12].toUpperCase();
+      if (NOTRACK.has(id)) continue;
+      // id 0 = door OGN zelf verborgen (cn "_xx", reg = hash): sleutel op de hash
+      const verborgen = !id || id === '0';
+      const anoniem = verborgen || NOIDENT.has(id);
+      const leeftijd = +v[6] || 0, type = +v[10] || 0;
+      lijst.push({
+        id: 'F' + (verborgen ? 'h' + v[13] : id), hex: verborgen ? '' : id, anoniem, bron: 'FLARM', lat: +v[0], lon: +v[1],
+        naam: anoniem ? 'anoniem' : (v[2] && !v[2].startsWith('_') ? v[2] : '') || v[3] || id,
+        reg: anoniem ? '' : v[3], hVeld: +v[4] - VELD_M, hAmsl: +v[4], hBron: 'GPS',
+        koers: +v[7] || 0, gs: (+v[8] || 0) / 3.6, vs: +v[9] || 0,
+        zwever: ZWEVER_TYPES.has(type), type, t: nu - leeftijd * 1000
+      });
+    }
+    ognLijst = lijst; BRON.ogn.t = nu; BRON.ogn.fout = '';
+  } catch (e) { BRON.ogn.fout = 'OGN onbereikbaar'; }
+}
+
+const workerUrl = () => (S.worker || '').trim().replace(/\/+$/, '');
+const FT_PER_HPA = 27.6;
+function qnhNu() {
+  if (S.qnhAuto && BRON.metar.qnh) return { w: BRON.metar.qnh, bron: BRON.metar.stn };
+  return { w: +S.qnh || 1013, bron: 'handmatig' };
+}
+async function haalAdsb() {
+  if (S.demo || !workerUrl()) { adsbLijst = []; return; }
+  try {
+    const r = await fetch(`${workerUrl()}/adsb?lat=${F[0].toFixed(3)}&lon=${F[1].toFixed(3)}&dist=${Math.round(S.straal / 1.852)}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json(), ac = d.ac || d.aircraft || [], nu = Date.now(), lijst = [];
+    const q = qnhNu().w;
+    for (const a of ac) {
+      if (a.lat == null || a.lon == null || a.alt_baro === 'ground') continue;
+      let hAmsl = null, hBron = '';
+      if (typeof a.alt_baro === 'number') { hAmsl = (a.alt_baro + (q - 1013.25) * FT_PER_HPA) * 0.3048; hBron = 'QNH ' + Math.round(q); }
+      else if (typeof a.alt_geom === 'number') { hAmsl = a.alt_geom * 0.3048 - 46; hBron = 'GNSS'; }
+      if (hAmsl == null) continue;
+      const vsFt = typeof a.baro_rate === 'number' ? a.baro_rate : (typeof a.geom_rate === 'number' ? a.geom_rate : 0);
+      const hex = (a.hex || '').toUpperCase().replace('~', '');
+      lijst.push({
+        id: 'A' + hex, hex, bron: 'ADS-B', lat: a.lat, lon: a.lon,
+        naam: (a.flight || '').trim() || a.r || hex, reg: a.r || '', actype: a.t || '',
+        hVeld: hAmsl - VELD_M, hAmsl, hBron, koers: a.track ?? a.true_heading ?? 0,
+        gs: (a.gs || 0) * 0.514444, vs: vsFt * 0.3048 / 60, zwever: false, t: nu - (a.seen_pos || 0) * 1000
+      });
+    }
+    adsbLijst = lijst; BRON.adsb.t = nu; BRON.adsb.fout = '';
+  } catch (e) { BRON.adsb.fout = 'Worker: ' + (e.message || 'fout'); }
+}
+async function haalMetar() {
+  if (!workerUrl()) return;
+  try {
+    const r = await fetch(`${workerUrl()}/metar?ids=EBBL,EHEH,EBAW`, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    for (const stn of ['EBBL', 'EHEH', 'EBAW']) {
+      const m = d.find(x => x.icaoId === stn);
+      if (m && m.altim > 900 && m.altim < 1100 && Date.now() / 1000 - (m.obsTime || 0) < 3 * 3600) {
+        BRON.metar.qnh = Math.round(m.altim); BRON.metar.stn = stn; BRON.metar.t = Date.now(); BRON.metar.fout = ''; return;
+      }
+    }
+    BRON.metar.fout = 'geen recente METAR';
+  } catch (e) { BRON.metar.fout = 'METAR: ' + (e.message || 'fout'); }
+}
+
+/* ---------- demomodus ---------- */
+const demoStart = Date.now();
+function demoLijst() {
+  const t = ((Date.now() - demoStart) / 1000) % 300, nu = Date.now(), uit = [];
+  const mk = (id, naam, zwever, x, y, h, koers, gs, vs) => {
+    const p = naLL(x, y);
+    uit.push({ id: 'D' + id, hex: id, bron: 'DEMO', lat: p[0], lon: p[1], naam, reg: naam, hVeld: h, hAmsl: h + VELD_M, hBron: 'demo',
+               koers: (koers + 360) % 360, gs, vs, zwever, t: nu });
+  };
+  const mx = maxArea();
+  // 1. zwever die in de area boven de max. hoogte klimt (cirkelend)
+  { const w = t * 2 * Math.PI / 30, c = naLokaal(51.215, 5.255), r = 0.25;
+    const h = Math.min(mx - 160 + t * 1.6, mx + 120);
+    mk('G1', 'DEMO-ZW1', true, c[0] + r * Math.sin(w), c[1] + r * Math.cos(w), h, w * 180 / Math.PI + 90, 25, t * 1.6 < 280 ? 1.6 : 0); }
+  // 2. motor die van het westen naar de CTR vliegt, ten zuiden van de area
+  { const s = naLokaal(51.118, 5.05), v = 50, k = 92 * Math.PI / 180;
+    mk('M1', 'DEMO-MOT1', false, s[0] + v * t / 1000 * Math.sin(k), s[1] + v * t / 1000 * Math.cos(k), 450, 92, v, 0); }
+  // 3. motor buiten de area (noordwest) die door de TMA klimt
+  { const s = naLokaal(51.27, 5.08), v = 45, k = 60 * Math.PI / 180;
+    const h = Math.min(S.tma - 220 + t * 2, S.tma + 200);
+    mk('M2', 'DEMO-MOT2', false, s[0] + v * t / 1000 * Math.sin(k), s[1] + v * t / 1000 * Math.cos(k), h, 60, v, h < S.tma + 200 ? 2 : 0); }
+  // 4. zwever in het zwevercircuit (landt, dan opnieuw): geen alarm, wel in de landingslijst
+  { const P = CIRC['Z' + S.baan], cum = padLengtes(P), Lp = cum[cum.length - 1], v = 28, duur = Lp * 1000 / v;
+    const tt = (t + 20) % (duur + 40), s = Math.min(Lp, tt * v / 1000), pt = padPunt(P, cum, s), f = s / Lp;
+    if (tt <= duur) mk('G2', 'DEMO-ZW2', true, pt.x, pt.y, 230 * (1 - f), pt.koers, v, -230 / duur);
+    else mk('G2', 'DEMO-ZW2', true, pt.x, pt.y, 0, pt.koers, 0, 0); }
+  // 5. motor in het motorcircuit
+  { const P = CIRC['M' + S.baan], cum = padLengtes(P), Lp = cum[cum.length - 1], v = 45, duur = Lp * 1000 / v;
+    const s = ((t + 150) % duur) * v / 1000, pt = padPunt(P, cum, s), rest = Lp - s;
+    mk('M3', 'DEMO-MOT3', false, pt.x, pt.y, rest > 3 ? 300 : 300 * rest / 3, pt.koers, v, rest > 3 ? 0 : -300 / (3000 / v)); }
+  // 6. zwever die laag uit de area terugkomt naar het begin van de downwind
+  { const dw = DW[S.baan], s0 = [dw[0] + 3.5, dw[1] + 2.5], d = Math.hypot(dw[0] - s0[0], dw[1] - s0[1]), v = 27;
+    const tt = t % 200, f = Math.min(1, tt * v / 1000 / d);
+    const koers = Math.atan2(dw[0] - s0[0], dw[1] - s0[1]) * 180 / Math.PI;
+    mk('G3', 'DEMO-ZW3', true, s0[0] + (dw[0] - s0[0]) * f, s0[1] + (dw[1] - s0[1]) * f, 420 - 1.2 * tt, koers, v, -1.2); }
+  // 7. motor die de baan op 1200 ft kruist terwijl er gelierd wordt
+  { const v = 45, k = 157 * Math.PI / 180, tt = t % 150, s = -4 + tt * v / 1000;
+    mk('M4', 'DEMO-MOT4', false, s * Math.sin(k), s * Math.cos(k), 1200 * 0.3048 - VELD_M, 157, v, 0); }
+  return uit;
+}
+
+/* ---------- landingslijst: voorspelde aankomst op het einde van de finale ---------- */
+const AANKOMST = new Map();   // id -> { A: tijdstip aankomst (ms), fase, geland, gezien }
+const hoekVerschil = (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return Math.min(d, 360 - d); };
+function schatAankomst(a) {
+  const [x, y] = naLokaal(a.lat, a.lon), h = a.hVeld, soort = a.zwever ? 'Z' : 'M';
+  const u = [Math.sin(RHD), Math.cos(RHD)];
+  if (a.gs < 8 && h < 60) {                                // op de grond: vlak bij de baan = geland
+    const langs = x * u[0] + y * u[1], dwars = Math.abs(-x * u[1] + y * u[0]);
+    return Math.abs(langs) < BAAN_KM / 2 + 0.3 && dwars < 0.25 ? { geland: true } : null;
+  }
+  if (a.vs > 1.5) return null;                             // klimt: lieren, slepen, thermiek of vertrek
+  const Z = soort === 'Z', hmax = Z ? 450 : 600, tol = Z ? 0.35 : 0.6;
+  if (h > hmax) return null;
+  const v = Math.max(Z ? 22 : 30, Math.min(Z ? 40 : 60, a.gs));
+  const P = CIRC[soort + S.baan], cum = padLengtes(P), Lp = cum[cum.length - 1];
+  // in het circuit? dichtste stuk van het pad met een koers die past
+  let best = null;
+  for (let i = 1; i < P.length; i++) {
+    const p1 = P[i - 1], p2 = P[i], dx = p2[0] - p1[0], dy = p2[1] - p1[1], l2 = dx * dx + dy * dy;
+    if (l2 < 1e-9) continue;
+    const f = Math.max(0, Math.min(1, ((x - p1[0]) * dx + (y - p1[1]) * dy) / l2));
+    const d = Math.hypot(x - p1[0] - f * dx, y - p1[1] - f * dy);
+    const kb = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+    if (d < tol && hoekVerschil(kb, a.koers) < 60 && (!best || d < best.d)) best = { d, s: cum[i - 1] + f * Math.sqrt(l2), kb };
+  }
+  if (best) {
+    const rest = Lp - best.s, landKoers = S.baan === '07' ? 67 : 247, dl = hoekVerschil(best.kb, landKoers);
+    const fase = dl < 35 ? (rest < Lp / 2 ? 'finale' : 'opwind') : dl > 145 ? 'downwind' : (rest < Lp / 2 ? 'base' : 'crosswind');
+    return { eta: rest * 1000 / v, fase };
+  }
+  // aanvliegen: naar het begin van de downwind (zwever: begin van het pad; motor: waar het pad het verst van de baan ligt)
+  let j = 0;
+  if (!Z) {
+    const dw = P.map(p => Math.abs(-p[0] * u[1] + p[1] * u[0])), mx = Math.max(...dw);
+    j = dw.findIndex(d => d >= 0.95 * mx);
+  }
+  const T = P[j], dT = Math.hypot(T[0] - x, T[1] - y), kT = (Math.atan2(T[0] - x, T[1] - y) * 180 / Math.PI + 360) % 360;
+  if (dT > (Z ? 6 : 12) || hoekVerschil(kT, a.koers) > 50) return null;
+  return { eta: (dT + Lp - cum[j]) * 1000 / v, fase: 'aanvliegen' };
+}
+function werkAankomsten(lijst) {
+  const nu = Date.now();
+  for (const a of lijst) {
+    if (nu - a.t > 60e3) continue;
+    const s = schatAankomst(a), z = AANKOMST.get(a.id);
+    if (!s) { if (z && !z.geland) AANKOMST.delete(a.id); continue; }
+    if (s.geland) { if (z && !z.geland) { z.geland = true; z.A = nu; z.gezien = nu; } continue; }   // alleen als het eerst in de lijst stond
+    const A = nu + s.eta * 1000;
+    if (z && !z.geland && Math.abs(A - z.A) < 120e3) { z.A += 0.4 * (A - z.A); z.fase = s.fase; z.gezien = nu; }   // afvlakken
+    else AANKOMST.set(a.id, { A, fase: s.fase, geland: false, gezien: nu });
+  }
+  for (const [id, z] of AANKOMST) if ((z.geland && nu - z.A > 60e3) || (!z.geland && nu - z.gezien > 30e3)) AANKOMST.delete(id);
+}
+function tekenLijst() {
+  const el = document.getElementById('lijst'), nu = Date.now();
+  const rijen = [];
+  for (const [id, z] of AANKOMST) { const a = huidige.find(b => b.id === id); if (a) rijen.push({ a, z }); }
+  if (!S.lijst || !rijen.length) { el.style.display = 'none'; return; }
+  rijen.sort((p, q) => (q.z.geland - p.z.geland) || (p.z.A - q.z.A));
+  let vorige = null, html = `<div class="kop">Landingen baan ${S.baan}</div>`;
+  for (const { a, z } of rijen) {
+    const r = Math.round((z.A - nu) / 1000);
+    const klok = z.geland ? 'geland' : r <= 0 ? 'nu' : Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0');
+    const kort = !z.geland && vorige && z.A - vorige.A < 60e3;
+    html += `<div class="lrij${kort ? ' kort' : ''}${z.geland ? ' geland' : ''}" data-id="${esc(a.id)}"><b class="klok">${klok}</b>` +
+      `<span class="sw ${a.zwever ? 'Z' : 'M'}">${a.zwever ? 'Z' : 'M'}</span><span class="nm">${esc(a.naam)}` +
+      `<small>${z.geland ? '' : z.fase + ' · ' + hoogteTekst(a)}${kort ? ' · kort na vorige' : ''}</small></span></div>`;
+    if (!z.geland) vorige = z;
+  }
+  el.innerHTML = html; el.style.display = 'block';
+  // op brede schermen net onder de alarmbalk
+  const bar = document.getElementById('alarm');
+  el.style.top = innerWidth > 600 ? (bar.className ? bar.getBoundingClientRect().bottom + 8 + 'px' : 'calc(env(safe-area-inset-top) + 8px)') : '';
+}
+
+/* ---------- alarm: voorspelling, hysterese en dempen ---------- */
+const TOESTAND = new Map();   // id -> { alarm, veiligSinds, gedempt, demptVeiligSinds, nuGemeld, nuWegSinds, type, tot, nu, gezien }
+const UIT_NA_VEILIG = 30e3, DEMPEN_TOT_VEILIG = 180e3, NU_OPNIEUW_NA = 60e3;
+// welke controles gelden voor dit toestel: luchtruim (CTR/area/TMA) en/of lieren (baan kruisen)
+function uitgelijnd(a) { const d = Math.abs(((a.koers - 67) % 180 + 180) % 180); return Math.min(d, 180 - d) < 30; }
+function telOp(a) {
+  const geen = { ruim: false, lier: false };
+  if (Date.now() - a.t > 60e3) return geen;
+  if (a.gs < 8 && a.hVeld < 60) return geen;          // staat op de grond
+  if (a.hVeld > S.plafond) return geen;
+  const ruim = !(a.bron === 'ADS-B' && !S.adsbAlarm) && !(a.bron === 'FLARM' && (a.type === 9 || a.gs > 300 / 3.6));   // jets en snel verkeer: IFR
+  const lier = S.lier && !uitgelijnd(a);              // opstijgen en landen langs de baan is geen kruisen
+  return { ruim, lier };
+}
+// kruist het stuk (x1,y1,h1) -> (x2,y2,h2) de baan (plus verlenging) onder de lierhoogte? h in m boven het veld
+function lierKruis(p1, p2, extraKm, margeM) {
+  const u = [Math.sin(RHD), Math.cos(RHD)], e = BAAN_KM / 2 + LIER_EXTRA_KM + extraKm;
+  const q1 = [-e * u[0], -e * u[1]], q2 = [e * u[0], e * u[1]];
+  const r = [p2[0] - p1[0], p2[1] - p1[1]], s = [q2[0] - q1[0], q2[1] - q1[1]];
+  const den = r[0] * s[1] - r[1] * s[0];
+  if (Math.abs(den) < 1e-12) return false;
+  const t = ((q1[0] - p1[0]) * s[1] - (q1[1] - p1[1]) * s[0]) / den;
+  const w = ((q1[0] - p1[0]) * r[1] - (q1[1] - p1[1]) * r[0]) / den;
+  if (t < 0 || t > 1 || w < 0 || w > 1) return false;
+  const hAmsl = p1[2] + (p2[2] - p1[2]) * t + VELD_M;
+  return hAmsl < S.lierFt * 0.3048 + margeM;
+}
+function voorspel(a, ts) {
+  const [x, y] = naLokaal(a.lat, a.lon), k = a.koers * Math.PI / 180;
+  const ouderdom = Math.max(0, (Date.now() - a.t) / 1000);
+  return ts.map(t0 => { const t = t0 + ouderdom; return [x + a.gs * t / 1000 * Math.sin(k), y + a.gs * t / 1000 * Math.cos(k), a.hVeld + a.vs * t, t0]; });
+}
+let laatsteAlarmGeluid = 0;
+function beoordeelAlles(lijst) {
+  const nu = Date.now(), H = Math.max(30, Math.min(180, +S.vooruit || 90));
+  const ts = []; for (let t = 0; t <= H; t += 10) ts.push(t);
+  let kortMelden = false;
+  for (const a of lijst) {
+    let z = TOESTAND.get(a.id);
+    if (!z) { z = { alarm: false, veiligSinds: null, gedempt: false, demptVeiligSinds: null, nuGemeld: false, nuWegSinds: null }; TOESTAND.set(a.id, z); }
+    if (z.gezien && nu - z.gezien > 60e3) z.vorige = null;
+    z.gezien = nu;
+    a.pad = voorspel(a, [0, H]);
+    const ch = telOp(a);
+    if (!ch.ruim && !ch.lier) { z.alarm = false; z.nu = null; z.type = null; z.vorige = null; a.z = z; continue; }
+    const p = voorspel(a, ts);
+    const ov = q => ch.ruim ? overtreding(q[0], q[1], q[2]) : null;
+    const kruis = (q1, q2, ex, mh) => ch.lier && q1 && lierKruis(q1, q2, ex, mh);
+    const v0 = ov(p[0]) || (kruis(z.vorige, p[0], 0, 0) ? 'LIER' : null);
+    let vp = null, tot = null;
+    for (let i = 0; i < p.length; i++) {
+      const v = ov(p[i]) || (i > 0 && kruis(p[i - 1], p[i], 0, 0) ? 'LIER' : null);
+      if (v) { vp = v; tot = p[i][3]; break; }
+    }
+    const veilig = p.every((q, i) => (!ch.ruim || veiligMetMarge(q[0], q[1], q[2])) && !(i > 0 && kruis(p[i - 1], q, MARGE_KM, MARGE_M)));
+    z.vorige = p[0].slice(0, 3);
+    z.nu = v0; z.type = v0 || vp; z.tot = tot;
+    if (v0 || vp) { z.alarm = true; z.veiligSinds = null; }
+    else if (veilig) { z.veiligSinds = z.veiligSinds || nu; if (nu - z.veiligSinds >= UIT_NA_VEILIG) z.alarm = false; }
+    else z.veiligSinds = null;                               // tussenzone: toestand blijft
+    // dempen houdt tot 3 min aaneen veilig met marge
+    if (z.gedempt) {
+      if (veilig) { z.demptVeiligSinds = z.demptVeiligSinds || nu; if (nu - z.demptVeiligSinds >= DEMPEN_TOT_VEILIG) { z.gedempt = false; z.nuGemeld = false; } }
+      else z.demptVeiligSinds = null;
+      if (v0) { z.nuWegSinds = null; if (!z.nuGemeld) { z.nuGemeld = true; kortMelden = true; } }
+      else if (z.nuGemeld) { z.nuWegSinds = z.nuWegSinds || nu; if (nu - z.nuWegSinds >= NU_OPNIEUW_NA) z.nuGemeld = false; }
+    }
+    a.z = z;
+  }
+  for (const [id, z] of TOESTAND) if (nu - z.gezien > 600e3) TOESTAND.delete(id);
+  const actief = lijst.filter(a => a.z && a.z.alarm && !a.z.gedempt);
+  if (actief.length && nu - laatsteAlarmGeluid > 2500) { piep(ALARM_GELUID); laatsteAlarmGeluid = nu; }
+  else if (kortMelden) piep(KORT_GELUID);
+  if (kortMelden) flitsBalk();
+}
+function demp(ids) {
+  for (const id of ids) { const z = TOESTAND.get(id); if (z && z.alarm) { z.gedempt = true; z.demptVeiligSinds = null; z.nuGemeld = !!z.nu; } }
+  teken();
+}
+let flitsTot = 0;
+function flitsBalk() { flitsTot = Date.now() + 4000; }
+
+/* ---------- tekenen ---------- */
+const MARKERS = new Map();
+let huidige = [];
+function kleur(a) {
+  const z = a.z || {};
+  if (z.alarm && !z.gedempt) return '#ef4444';
+  if (z.alarm && z.gedempt) return '#f59e0b';
+  if (Date.now() - a.t > 60e3 || a.hVeld > S.plafond || (a.bron === 'FLARM' && (a.type === 9 || a.gs > 300 / 3.6))) return '#a1a1aa';
+  if (a.bron === 'ADS-B') return '#22d3ee';
+  return a.zwever ? '#ffffff' : '#facc15';
+}
+function svgToestel(a, c) {
+  const vorm = a.zwever
+    ? '<path d="M15 6 L16.5 12 L28 13.5 L28 15.5 L16.5 15.5 L16 23 L19 24.5 L19 26 L11 26 L11 24.5 L14 23 L13.5 15.5 L2 15.5 L2 13.5 L13.5 12 Z"/>'
+    : '<path d="M15 3 L17 11 L27 15 L27 17 L17 15.5 L16.5 23 L20 25.5 L20 27 L10 27 L10 25.5 L13.5 23 L13 15.5 L3 17 L3 15 L13 11 Z"/>';
+  return `<svg width="30" height="30" style="transform:rotate(${a.koers}deg)"><g fill="${c}" stroke="#000" stroke-width="1.3" stroke-linejoin="round">${vorm}</g></svg>`;
+}
+function hoogteTekst(a) { return (a.hVeld >= 0 ? '+' : '') + Math.round(a.hVeld) + ' m'; }
+function popupTekst(a) {
+  const z = a.z || {}, ouder = Math.round((Date.now() - a.t) / 1000);
+  let s = `<b>${esc(a.naam)}</b>${a.reg && a.reg !== a.naam ? ' (' + esc(a.reg) + ')' : ''}<br>`;
+  s += `${a.bron}${a.actype ? ', ' + esc(a.actype) : ''}${a.zwever ? ', zwever' : ''}<br>`;
+  s += `Hoogte ${hoogteTekst(a)} boven het veld (${Math.round(a.hAmsl * 3.2808)} ft AMSL, ${a.hBron})<br>`;
+  s += `${Math.round(a.gs * 3.6)} km/u, koers ${Math.round(a.koers)}°, ${a.vs >= 0 ? '+' : ''}${a.vs.toFixed(1)} m/s<br>`;
+  s += `Laatste positie ${ouder} s geleden`;
+  if (z.alarm) s += `<br><b style="color:${z.gedempt ? '#b45309' : '#dc2626'}">${z.nu ? 'NU: ' + TEKST[z.nu] : 'Dreigt: ' + TEKST[z.type] + ' over ' + z.tot + ' s'}${z.gedempt ? ' (gedempt)' : ''}</b>`;
+  return s;
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SPOOR = new Map();   // id -> [[lat, lon, t]]
+function teken() {
+  const nu = Date.now(), gezien = new Set();
+  for (const a of huidige) {
+    gezien.add(a.id);
+    const c = kleur(a);
+    let m = MARKERS.get(a.id);
+    const html = `${svgToestel(a, c)}<div class="lbl">${esc(a.naam)} <i>${hoogteTekst(a)}${Math.abs(a.vs) >= 0.5 ? (a.vs > 0 ? ' ▲' : ' ▼') : ''}</i></div>`;
+    if (!m) {
+      m = { mk: L.marker([a.lat, a.lon], { icon: L.divIcon({ className: 'tst', html, iconSize: [0, 0] }), zIndexOffset: 500 }).addTo(kaart),
+            lijn: L.polyline([], { color: c, weight: 2, dashArray: '4 5', interactive: false }).addTo(kaart),
+            spoor: L.polyline([], { color: c, weight: 2, opacity: 0.5, interactive: false }).addTo(kaart) };
+      m.mk.bindPopup('', { autoPan: false });
+      m.mk.on('click', () => { const x = huidige.find(b => b.id === m.id); if (x && x.z && x.z.alarm && !x.z.gedempt) demp([x.id]); });
+      MARKERS.set(a.id, m);
+    } else {
+      m.mk.setLatLng([a.lat, a.lon]);
+      if (m.html !== html) m.mk.setIcon(L.divIcon({ className: 'tst', html, iconSize: [0, 0] }));
+    }
+    m.id = a.id; m.html = html;
+    m.mk.setZIndexOffset(a.z && a.z.alarm ? 1000 : 500);
+    if (m.mk.isPopupOpen()) m.mk.setPopupContent(popupTekst(a)); else m.mk.getPopup().setContent(popupTekst(a));
+    const eind = a.pad ? a.pad[1] : null;
+    m.lijn.setStyle({ color: c }); m.lijn.setLatLngs(eind && a.gs > 5 ? [[a.lat, a.lon], ll(eind)] : []);
+    let sp = SPOOR.get(a.id) || [];
+    const laatst = sp[sp.length - 1];
+    if (!laatst || laatst[0] !== a.lat || laatst[1] !== a.lon) sp.push([a.lat, a.lon, nu]);
+    sp = sp.filter(p => nu - p[2] < 180e3); SPOOR.set(a.id, sp);
+    m.spoor.setStyle({ color: c }); m.spoor.setLatLngs(sp.map(p => [p[0], p[1]]));
+  }
+  for (const [id, m] of MARKERS) if (!gezien.has(id)) { m.mk.remove(); m.lijn.remove(); m.spoor.remove(); MARKERS.delete(id); SPOOR.delete(id); }
+  tekenBalk(); tekenStatus(); tekenLijst();
+}
+function tekenBalk() {
+  const el = document.getElementById('alarm');
+  const al = huidige.filter(a => a.z && a.z.alarm).sort((p, q) => (p.z.gedempt - q.z.gedempt) || ((p.z.tot ?? 0) - (q.z.tot ?? 0)));
+  const actief = al.filter(a => !a.z.gedempt);
+  if (!al.length) { el.className = ''; el.innerHTML = ''; return; }
+  const regel = a => `${esc(a.naam)} ${hoogteTekst(a)}: ${a.z.nu ? 'NU ' + TEKST[a.z.nu] : TEKST[a.z.type] + ' over ' + a.z.tot + ' s'}`;
+  if (actief.length) {
+    el.className = 'rood';
+    el.innerHTML = '⚠ ' + actief.map(regel).join(' · ') + '<small>Tik om te dempen</small>';
+  } else {
+    el.className = 'gedempt';
+    el.innerHTML = (Date.now() < flitsTot ? '⚠ OVERTREDING: ' : 'Gedempt: ') + al.map(regel).join(' · ');
+  }
+}
+function chip(tekst, soort, klik) { return `<span class="chip ${soort}${klik ? ' klik' : ''}"${klik ? ` data-klik="${klik}"` : ''}>${tekst}</span>`; }
+function tekenStatus() {
+  const nu = Date.now(), c = [];
+  if (S.demo) c.push(chip('DEMO', 'let', 'instel'));
+  else {
+    const o = BRON.ogn; c.push(chip('FLARM ' + (o.fout || (o.t ? ognLijst.length : '…')), o.fout || nu - o.t > 60e3 ? 'fout' : 'ok'));
+    if (workerUrl()) { const a = BRON.adsb; c.push(chip('ADS-B ' + (a.fout || (a.t ? adsbLijst.length : '…')), a.fout || nu - a.t > 60e3 ? 'fout' : 'ok')); }
+    else c.push(chip('geen ADS-B', 'let', 'instel'));
+  }
+  const q = qnhNu();
+  c.push(chip('QNH ' + q.w + ' ' + q.bron, S.qnhAuto && !BRON.metar.qnh ? 'let' : 'ok', 'instel'));
+  c.push(chip('Baan ' + S.baan, 'ok', 'instel'));
+  if (!S.area) c.push(chip('Area UIT', 'let', 'instel'));
+  else if (!maxVandaag()) c.push(chip('Max. area vandaag invullen', 'fout', 'instel'));
+  else c.push(chip('Max. area ' + S.max + ' m', 'ok', 'instel'));
+  c.push(chip('TMA ' + S.tma + ' m', 'ok', 'instel'));
+  document.getElementById('status').innerHTML = c.join('');
+}
+
+/* ---------- hoofdlus ---------- */
+function verwerk() {
+  const radius = S.straal;
+  let lijst;
+  if (S.demo) lijst = demoLijst();
+  else {
+    // ontdubbelen: zelfde ICAO-adres, of een anoniem OGN-toestel op dezelfde plek en hoogte als een transponder
+    const ognHex = new Set(ognLijst.filter(a => a.hex).map(a => a.hex));
+    const adsb = adsbLijst.filter(a => !ognHex.has(a.hex));
+    const dubbel = o => o.anoniem && adsb.some(a => { const p = naLokaal(o.lat, o.lon), q = naLokaal(a.lat, a.lon);
+      return Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.0 && Math.abs(o.hAmsl - a.hAmsl) < 150; });
+    lijst = ognLijst.filter(o => !dubbel(o)).concat(adsb);
+  }
+  lijst = lijst.filter(a => { const [x, y] = naLokaal(a.lat, a.lon); return Math.hypot(x, y) <= radius && Date.now() - a.t < 180e3; });
+  beoordeelAlles(lijst);
+  werkAankomsten(lijst);
+  huidige = lijst;
+  teken();
+}
+let bezigOgn = false, bezigAdsb = false;
+async function lusOgn() { if (bezigOgn) return; bezigOgn = true; await haalOgn(); bezigOgn = false; verwerk(); }
+async function lusAdsb() { if (bezigAdsb) return; bezigAdsb = true; await haalAdsb(); bezigAdsb = false; verwerk(); }
+function haalAlles() { lusOgn(); lusAdsb(); haalMetar(); }
+
+/* ---------- instellingenpaneel ---------- */
+const $ = id => document.getElementById(id);
+function vulPaneel() {
+  $('s_baan').value = S.baan; $('s_area').checked = S.area; $('s_max').value = maxVandaag() ? S.max : '';
+  $('s_tma').value = S.tma; $('s_straal').value = S.straal; $('s_geluid').checked = S.geluid; $('s_vooruit').value = S.vooruit;
+  $('s_adsbAlarm').checked = S.adsbAlarm; $('s_plafond').value = S.plafond; $('s_demo').checked = S.demo;
+  $('s_qnhAuto').checked = S.qnhAuto; $('s_qnh').value = S.qnh; $('s_worker').value = S.worker;
+  $('s_lier').checked = S.lier; $('s_lierFt').value = S.lierFt; $('s_lijst').checked = S.lijst;
+  $('rijMax').classList.toggle('vandaag-leeg', S.area && !maxVandaag());
+  $('maxUitleg').textContent = maxVandaag() ? 'Boven het veld, ingevuld voor vandaag' : 'Nog niet ingevuld vandaag: tot dan geldt de TMA-hoogte';
+  $('qnhUitleg').textContent = BRON.metar.qnh ? `Nu ${BRON.metar.qnh} hPa uit ${BRON.metar.stn}` : (workerUrl() ? 'Nog geen METAR ontvangen' : 'Vraagt een Worker-adres (zie onder)');
+  $('versie').textContent = 'Versie ' + VERSIE;
+}
+function leesPaneel() {
+  const num = (id, min, max, def) => { const v = parseFloat($(id).value); return isFinite(v) ? Math.max(min, Math.min(max, v)) : def; };
+  const oudBaan = S.baan, oudArea = S.area, oudStraal = S.straal, oudWorker = S.worker;
+  S.baan = $('s_baan').value; S.area = $('s_area').checked;
+  const m = parseFloat($('s_max').value);
+  if (isFinite(m) && m > 0) { S.max = Math.round(Math.max(100, Math.min(3000, m))); S.maxDatum = vandaag(); }
+  else if ($('s_max').value === '') { S.maxDatum = ''; }
+  S.tma = num('s_tma', 100, 3000, DEF.tma); S.straal = num('s_straal', 5, 40, DEF.straal); S.geluid = $('s_geluid').checked;
+  S.vooruit = num('s_vooruit', 30, 180, DEF.vooruit); S.adsbAlarm = $('s_adsbAlarm').checked; S.plafond = num('s_plafond', 500, 6000, DEF.plafond);
+  S.demo = $('s_demo').checked; S.qnhAuto = $('s_qnhAuto').checked; S.qnh = num('s_qnh', 950, 1060, DEF.qnh);
+  S.worker = $('s_worker').value.trim();
+  S.lier = $('s_lier').checked; S.lierFt = num('s_lierFt', 500, 5000, DEF.lierFt); S.lijst = $('s_lijst').checked;
+  bewaar();
+  tekenCircuit();
+  tekenLuchtruim();
+  if (S.worker !== oudWorker || S.straal !== oudStraal) haalAlles();
+  vulPaneel(); verwerk();
+}
+document.querySelectorAll('#instel input, #instel select').forEach(el => el.addEventListener('change', leesPaneel));
+$('bInstel').onclick = () => { vulPaneel(); $('instel').classList.add('open'); };
+$('bSluit').onclick = () => $('instel').classList.remove('open');
+$('bVeld').onclick = () => kaart.setView(F, 11);
+$('alarm').onclick = () => demp(huidige.filter(a => a.z && a.z.alarm && !a.z.gedempt).map(a => a.id));
+$('lijst').onclick = e => { const r = e.target.closest('[data-id]'); const m = r && MARKERS.get(r.dataset.id); if (m) { kaart.panTo(m.mk.getLatLng()); m.mk.openPopup(); } };
+$('status').onclick = e => { const k = e.target.closest('[data-klik]'); if (k) { vulPaneel(); $('instel').classList.add('open'); } };
+$('start').onclick = () => { $('start').remove(); geluidAan(); piep([[880, 0.08]]); houdWakker(); };
+document.addEventListener('pointerdown', geluidAan, { passive: true });
+
+/* ---------- start ---------- */
+tekenLuchtruim(); tekenCircuit(); tekenStatus();
+haalDdb().then(haalAlles);
+setInterval(lusOgn, 8000);
+setInterval(lusAdsb, 10000);
+setInterval(haalMetar, 10 * 60e3);
+setInterval(() => { if (S.demo) verwerk(); else teken(); }, 2000);
+setInterval(haalDdb, 3600e3);
+setInterval(tekenLijst, 1000);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
